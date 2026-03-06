@@ -1,0 +1,277 @@
+import React, { useEffect, useState, useRef } from 'react';
+import {
+    Modal as RNModal,
+    View,
+    Text,
+    Pressable,
+    ScrollView,
+    Platform,
+    KeyboardAvoidingView,
+    Dimensions,
+    StyleSheet,
+    PanResponder,
+} from 'react-native';
+import { X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Animated, {
+    useSharedValue,
+    useAnimatedStyle,
+    withTiming,
+    withSpring,
+    Easing,
+    runOnJS
+} from 'react-native-reanimated';
+
+const { height: SCREEN_HEIGHT } = Dimensions.get('window');
+
+interface ModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    title: string;
+    description?: string;
+    children: React.ReactNode;
+    backgroundColor?: string;
+    hideHeader?: boolean;
+}
+
+export function Modal({ isOpen, onClose, title, description, children, backgroundColor, hideHeader }: ModalProps) {
+    const insets = useSafeAreaInsets();
+    const [visible, setVisible] = React.useState(isOpen);
+    const opacity = useSharedValue(0);
+    const translateY = useSharedValue(SCREEN_HEIGHT);
+
+    const internalClose = () => {
+        opacity.value = withTiming(0, { duration: 250 });
+        translateY.value = withTiming(SCREEN_HEIGHT, {
+            duration: 300,
+            easing: Easing.in(Easing.cubic)
+        }, (finished) => {
+            if (finished) {
+                runOnJS(setVisible)(false);
+                runOnJS(onClose)();
+            }
+        });
+    };
+
+    useEffect(() => {
+        if (isOpen) {
+            setVisible(true);
+            opacity.value = withTiming(1, { duration: 300 });
+            translateY.value = withTiming(0, {
+                duration: 400,
+                easing: Easing.out(Easing.cubic)
+            });
+        } else {
+            // Triggered from outside (e.g. state change)
+            opacity.value = withTiming(0, { duration: 250 });
+            translateY.value = withTiming(SCREEN_HEIGHT, {
+                duration: 300,
+                easing: Easing.in(Easing.cubic)
+            }, (finished) => {
+                if (finished) {
+                    runOnJS(setVisible)(false);
+                }
+            });
+        }
+    }, [isOpen]);
+
+    // Pan Responder for swipe to close gesture
+    const panResponder = useRef(
+        PanResponder.create({
+            onStartShouldSetPanResponder: () => true,
+            onMoveShouldSetPanResponder: (evt, gestureState) => {
+                // Only capture if dragging down sufficiently (prevent capturing horizontal scrolls or taps)
+                return gestureState.dy > 5;
+            },
+            onPanResponderMove: (evt, gestureState) => {
+                if (gestureState.dy > 0) {
+                    translateY.value = gestureState.dy;
+                }
+            },
+            onPanResponderRelease: (evt, gestureState) => {
+                if (gestureState.dy > 100 || gestureState.vy > 1.5) {
+                    // Close
+                    internalClose();
+                } else {
+                    // Snap back seamlessly without bounce
+                    translateY.value = withTiming(0, {
+                        duration: 300,
+                        easing: Easing.out(Easing.cubic)
+                    });
+                }
+            }
+        })
+    ).current;
+
+    const backdropStyle = useAnimatedStyle(() => ({
+        opacity: opacity.value,
+    }));
+
+    const containerStyle = useAnimatedStyle(() => ({
+        transform: [{ translateY: translateY.value }],
+        paddingBottom: Platform.OS === 'android' ? (insets.bottom || 20) : (insets.bottom || 20),
+    }));
+
+    if (!visible) return null;
+
+    return (
+        <RNModal
+            visible={visible}
+            transparent
+            animationType="none"
+            onRequestClose={internalClose}
+            statusBarTranslucent
+        >
+            <View style={ms.wrapper}>
+                {/* 1. Backdrop */}
+                <Animated.View style={[ms.backdrop, backdropStyle]}>
+                    <Pressable style={ms.backdropPressable} onPress={internalClose} />
+                </Animated.View>
+
+                {/* 2. Foreground */}
+                <View
+                    style={[ms.foreground, { paddingTop: insets.top + 15 }]}
+                    pointerEvents="box-none"
+                >
+                    <KeyboardAvoidingView
+                        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                        style={ms.keyboardView}
+                        keyboardVerticalOffset={0}
+                    >
+                        <Animated.View style={[ms.container, containerStyle, backgroundColor ? { backgroundColor } : null]}>
+                            {/* Grabber Area (Draggable) */}
+                            <View {...panResponder.panHandlers} style={ms.grabberContainer}>
+                                <View style={[ms.grabber, backgroundColor === 'white' ? { backgroundColor: '#E4E4E7' } : null]} />
+                            </View>
+
+                            {!hideHeader && (
+                                <View style={ms.iosHeader}>
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={ms.title}>{title}</Text>
+                                        {description && (
+                                            <Text style={ms.description}>{description}</Text>
+                                        )}
+                                    </View>
+                                    <Pressable
+                                        onPress={internalClose}
+                                        style={({ pressed }) => [
+                                            ms.closeBtn,
+                                            { opacity: pressed ? 0.7 : 1 }
+                                        ]}
+                                    >
+                                        <X color="#E0E0E0" size={18} />
+                                    </Pressable>
+                                </View>
+                            )}
+
+                            {/* Scrollable Body */}
+                            <ScrollView
+                                style={ms.scrollView}
+                                contentContainerStyle={ms.scrollContent}
+                                showsVerticalScrollIndicator={false}
+                                keyboardShouldPersistTaps="handled"
+                                bounces={false}
+                            >
+                                {children}
+                            </ScrollView>
+                        </Animated.View>
+                    </KeyboardAvoidingView>
+                </View>
+            </View>
+        </RNModal>
+    );
+}
+
+const ms = StyleSheet.create({
+    wrapper: {
+        flex: 1,
+    },
+    backdrop: {
+        ...StyleSheet.absoluteFillObject,
+        backgroundColor: 'rgba(0,0,0,0.85)',
+    },
+    backdropPressable: {
+        flex: 1,
+    },
+    foreground: {
+        ...StyleSheet.absoluteFillObject,
+        justifyContent: 'flex-end',
+    },
+    keyboardView: {
+        width: '100%',
+        justifyContent: 'flex-end',
+        flexShrink: 1,
+    },
+    container: {
+        backgroundColor: '#1C1C1E',
+        borderTopLeftRadius: 36,
+        borderTopRightRadius: 36,
+        maxHeight: SCREEN_HEIGHT * 0.9,
+        width: '100%',
+        flexShrink: 1,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: -10 },
+        shadowOpacity: 0.5,
+        shadowRadius: 20,
+        elevation: 20,
+    },
+    scrollView: {
+        flexShrink: 1,
+        flexGrow: 0,
+    },
+    iosHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 24,
+        paddingBottom: 20,
+        paddingTop: 8,
+    },
+    grabberContainer: {
+        width: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingTop: 12,
+        paddingBottom: 4,
+        backgroundColor: 'transparent',
+    },
+    grabber: {
+        width: 36,
+        height: 5,
+        borderRadius: 2.5,
+        backgroundColor: '#404040',
+    },
+    title: {
+        fontSize: 18,
+        fontWeight: '900',
+        color: '#FFFFFF',
+        textTransform: 'uppercase',
+        letterSpacing: 1,
+    },
+    description: {
+        fontSize: 12,
+        fontWeight: '500',
+        color: '#71717A',
+        marginTop: 2,
+    },
+    closeBtn: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#303030',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    scrollContent: {
+        paddingHorizontal: 24,
+        paddingTop: 8,
+        paddingBottom: 12,
+    },
+    footerContainer: {
+        paddingHorizontal: 24,
+        paddingTop: 12,
+        paddingBottom: 20,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255,255,255,0.06)',
+    },
+});

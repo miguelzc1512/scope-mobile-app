@@ -1,0 +1,50 @@
+export interface CreditCard {
+    id: string;
+    userId: string;
+    alias: string;
+    color: string;
+    icon: string;
+    last4Digits: string;
+    cutoffDay?: number;
+    paymentDueDay?: number;
+    expiryDate?: string;
+    limit?: number;
+    used?: number;
+    interestRate?: number;
+}
+
+export interface Commitment {
+    id?: string;
+    userId?: string;
+    name: string;
+    type: 'debt' | 'subscription';
+    totalAmount?: number;
+    monthlyAmount: number;
+    totalMonths?: number;
+    startDate: Date | string;
+    nextPaymentDate?: Date | string;
+    active?: boolean;
+    cardId?: string;
+    isShared?: boolean;
+    source?: string; // 'hub' for shared commits
+}
+
+export interface Income {
+    id: string;
+    name: string;
+    amount: number;
+    frequency: 'monthly' | 'semimonthly' | 'weekly' | 'biweekly' | 'yearly';
+    paymentDay?: number;
+    paymentDay2?: number;
+    nextPaymentDate?: Date | string;
+}
+
+export interface UserProfile {
+    uid: string;
+    displayName?: string;
+    email?: string;
+    plan?: 'free' | 'pro' | 'ultimate';
+    monthlyIncome?: number;
+    incomes?: Income[];
+    photoURL?: string;
+}
