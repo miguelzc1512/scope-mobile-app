@@ -339,8 +339,8 @@ export default function GroupDetailScreen() {
     return (
         <View style={{ flex: 1, backgroundColor: colors.background }}>
             {/* Immersive Background Image or Color */}
-            <View style={[StyleSheet.absoluteFill, groupAvatar.startsWith('#') && { backgroundColor: groupAvatar }]}>
-                {!groupAvatar.startsWith('#') && (
+            <View style={[StyleSheet.absoluteFill, (groupAvatar?.startsWith('#') ?? true) && { backgroundColor: groupAvatar || '#6366f1' }]}>
+                {groupAvatar && !groupAvatar.startsWith('#') && (
                     <Image
                         source={{ uri: groupAvatar }}
                         style={[StyleSheet.absoluteFill, { alignSelf: 'center' }]}

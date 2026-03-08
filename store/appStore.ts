@@ -1,7 +1,18 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Commitment, Bucket, Income, CreditCard } from '../types';
+import { Commitment, Bucket, Income, CreditCard, Group } from '../types';
+import { db } from '../services/firebase/firebase';
+import {
+  collection,
+  doc,
+  setDoc,
+  deleteDoc,
+  onSnapshot,
+  query,
+  where,
+  updateDoc
+} from 'firebase/firestore';
 
 interface AppState {
   isGhostMode: boolean;
@@ -27,65 +38,226 @@ interface AppState {
   addCard: (card: CreditCard) => void;
   updateCard: (card: CreditCard) => void;
   deleteCard: (id: string) => void;
+  groups: Group[];
+  setGroups: (groups: Group[]) => void;
+  // Auth state
+  user: any | null;
+  isAuthenticated: boolean;
+  setUser: (user: any | null) => void;
+  logout: () => void;
+  syncData: (userId: string) => Promise<() => void>;
+  persistIncome: () => Promise<void>;
+  persistCard: (card: CreditCard) => Promise<void>;
+  persistCommitment: (commitment: Commitment) => Promise<void>;
+  persistBucket: () => Promise<void>;
+  deleteFromFirestore: (collectionName: string, id: string) => Promise<void>;
 }
 
-const INITIAL_INCOMES: Income[] = [
-  { id: '1', name: 'Sueldo Base', amount: 50000, frequency: 'monthly' }
-];
-
-const INITIAL_CARDS: CreditCard[] = [
-  { id: '1', userId: 'user1', alias: 'Amex Platinum', color: 'card-silver', icon: 'amex', last4Digits: '1004', cutoffDay: 5, paymentDueDay: 20, limit: 150000, used: 45000, interestRate: 45 },
-  { id: '2', userId: 'user1', alias: 'Santander Infinite', color: 'card-black-metal', icon: 'mastercard', last4Digits: '9211', cutoffDay: 12, paymentDueDay: 28, limit: 80000, used: 12000, interestRate: 52 },
-  { id: '3', userId: 'user1', alias: 'Hey Banco Oro', color: 'card-gold', icon: 'visa', last4Digits: '4452', cutoffDay: 1, paymentDueDay: 15, limit: 35000, used: 28000, interestRate: 65 }
-];
-
-const INITIAL_COMMITMENTS: Commitment[] = [
-  { id: '1', name: 'MacBook Pro M3', type: 'debt', monthlyAmount: 4500, totalAmount: 54000, interestRate: 0, startDate: new Date('2023-11-01'), totalMonths: 12, active: true, cardId: '1' },
-  { id: '2', name: 'Netflix Premium', type: 'subscription', monthlyAmount: 299, startDate: new Date(), totalMonths: 999, active: true, cardId: '2' },
-  { id: '3', name: 'Xbox Series X', type: 'debt', monthlyAmount: 1100, totalAmount: 13200, interestRate: 0, startDate: new Date('2024-01-15'), totalMonths: 12, active: true, cardId: '1' },
-];
-
-const INITIAL_BUCKETS: Bucket[] = [
-  { id: 'b1', name: 'Ej. Fondo de Emergencia', percentage: 40, color: 'bg-blue-500' },
-  { id: 'b2', name: 'Viajes', percentage: 30, color: 'bg-purple-500' },
-  { id: 'b3', name: 'Inversión', percentage: 20, color: 'bg-emerald-500' },
-  { id: 'b4', name: 'Gaming', percentage: 10, color: 'bg-amber-500' },
-];
+// Initial data is now empty to avoid mocks
+const INITIAL_INCOMES: Income[] = [];
+const INITIAL_CARDS: CreditCard[] = [];
+const INITIAL_COMMITMENTS: Commitment[] = [];
+const INITIAL_BUCKETS: Bucket[] = [];
+const INITIAL_GROUPS: Group[] = [];
 
 export const useAppStore = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       isGhostMode: false,
       toggleGhostMode: () => set((state) => ({ isGhostMode: !state.isGhostMode })),
       language: 'es',
       setLanguage: (lang) => set({ language: lang }),
       incomes: INITIAL_INCOMES,
       setIncomes: (incomes) => set({ incomes }),
-      addIncome: (income) => set((state) => ({ incomes: [...state.incomes, { ...income, id: income.id || Date.now().toString() }] })),
-      updateIncome: (income) => set((state) => ({ incomes: state.incomes.map(i => i.id === income.id ? income : i) })),
-      deleteIncome: (id) => set((state) => ({ incomes: state.incomes.filter(i => i.id !== id) })),
+      addIncome: (income) => {
+        const id = income.id || Date.now().toString();
+        const newIncome = { ...income, id };
+        set((state) => ({ incomes: [...state.incomes, newIncome] }));
+        get().persistIncome();
+      },
+      updateIncome: (income) => {
+        set((state) => ({ incomes: state.incomes.map(i => i.id === income.id ? income : i) }));
+        get().persistIncome();
+      },
+      deleteIncome: (id) => {
+        set((state) => ({ incomes: state.incomes.filter(i => i.id !== id) }));
+        get().deleteFromFirestore('incomes', id);
+      },
       currentPlan: 'Pro', // Default based on mockup
       setCurrentPlan: (plan) => set({ currentPlan: plan }),
       commitments: INITIAL_COMMITMENTS,
-      addCommitment: (commitment) => set((state) => ({
-        commitments: [...state.commitments, { ...commitment, id: commitment.id || Date.now().toString(), active: true }]
-      })),
-      updateCommitment: (commitment) => set((state) => ({
-        commitments: state.commitments.map((c) => (c.id === commitment.id ? commitment : c))
-      })),
-      deleteCommitment: (id) => set((state) => ({
-        commitments: state.commitments.filter((c) => c.id !== id)
-      })),
+      addCommitment: (commitment) => {
+        const id = commitment.id || Date.now().toString();
+        const newCommitment = { ...commitment, id, active: true };
+        set((state) => ({ commitments: [...state.commitments, newCommitment] }));
+        get().persistCommitment(newCommitment);
+      },
+      updateCommitment: (commitment) => {
+        set((state) => ({
+          commitments: state.commitments.map((c) => (c.id === commitment.id ? commitment : c))
+        }));
+        get().persistCommitment(commitment);
+      },
+      deleteCommitment: (id) => {
+        set((state) => ({
+          commitments: state.commitments.filter((c) => c.id !== id)
+        }));
+        get().deleteFromFirestore('commitments', id);
+      },
       buckets: INITIAL_BUCKETS,
       setBuckets: (buckets) => set({ buckets }),
-      updateBucket: (id, bucketData) => set((state) => ({
-        buckets: state.buckets.map((b) => (b.id === id ? { ...b, ...bucketData } : b))
-      })),
+      updateBucket: (id, bucketData) => {
+        set((state) => ({
+          buckets: state.buckets.map((b) => {
+            if (b.id === id) {
+              const updated = { ...b, ...bucketData };
+              return updated;
+            }
+            return b;
+          })
+        }));
+        get().persistBucket();
+      },
       cards: INITIAL_CARDS,
       setCards: (cards) => set({ cards }),
-      addCard: (card) => set((state) => ({ cards: [...state.cards, { ...card, id: card.id || Date.now().toString() }] })),
-      updateCard: (card) => set((state) => ({ cards: state.cards.map(c => c.id === card.id ? card : c) })),
-      deleteCard: (id) => set((state) => ({ cards: state.cards.filter(c => c.id !== id) })),
+      addCard: (card) => {
+        const id = card.id || Date.now().toString();
+        const newCard = { ...card, id };
+        set((state) => ({ cards: [...state.cards, newCard] }));
+        get().persistCard(newCard);
+      },
+      updateCard: (card) => {
+        set((state) => ({ cards: state.cards.map(c => c.id === card.id ? card : c) }));
+        get().persistCard(card);
+      },
+      deleteCard: (id) => {
+        set((state) => ({ cards: state.cards.filter(c => c.id !== id) }));
+        get().deleteFromFirestore('cards', id);
+      },
+      groups: INITIAL_GROUPS,
+      setGroups: (groups) => set({ groups }),
+      // Auth implementation
+      user: null,
+      isAuthenticated: false,
+      setUser: (user) => set({ user, isAuthenticated: !!user }),
+      logout: () => {
+        set({
+          user: null,
+          isAuthenticated: false,
+          incomes: [],
+          cards: [],
+          commitments: [],
+          buckets: [],
+          groups: []
+        });
+      },
+
+      // Firestore Sync Helpers
+      syncData: async (userId: string) => {
+        if (!userId) return () => { };
+
+        // 1. Sync User Document (Root for Incomes, Buckets, Plan, etc.)
+        const userDocUnsub = onSnapshot(doc(db, 'users', userId), (snapshot) => {
+          if (snapshot.exists()) {
+            const data = snapshot.data();
+            console.log("✅ Syncing User Doc fields...");
+
+            if (data.incomes) set({ incomes: data.incomes });
+            if (data.buckets) set({ buckets: data.buckets });
+            if (data.language) set({ language: data.language });
+            if (data.plan) {
+              const planMap: any = { 'free': 'Gratis', 'pro': 'Pro', 'ultimate': 'Elite' };
+              set({ currentPlan: planMap[data.plan] || 'Gratis' });
+            }
+          }
+        });
+
+        // 2. Sync Credit Cards (Root collection)
+        const cardsQuery = query(collection(db, 'creditCards'), where('userId', '==', userId));
+        const cardsUnsub = onSnapshot(cardsQuery, (snapshot) => {
+          const cards = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as CreditCard[];
+          set({ cards });
+        });
+
+        // 3. Sync Commitments (Root collection)
+        const commitmentsQuery = query(collection(db, 'commitments'), where('userId', '==', userId));
+        const commitmentsUnsub = onSnapshot(commitmentsQuery, (snapshot) => {
+          const commitments = snapshot.docs.map(doc => {
+            const data = doc.data();
+            return {
+              ...data,
+              id: doc.id,
+              startDate: data.startDate?.toDate ? data.startDate.toDate() : new Date(data.startDate)
+            };
+          }) as Commitment[];
+          set({ commitments });
+        });
+
+        // 4. Sync Groups (Root collection)
+        const groupsQuery = query(collection(db, 'groups'), where('members', 'array-contains', userId));
+        const groupsUnsub = onSnapshot(groupsQuery, (snapshot) => {
+          const groups = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Group[];
+          set({ groups });
+        });
+
+        return () => {
+          userDocUnsub();
+          cardsUnsub();
+          commitmentsUnsub();
+          groupsUnsub();
+        };
+      },
+
+      // Firestore Persisters
+      persistIncome: async () => {
+        const user = get().user;
+        if (!user?.uid) return;
+        const incomes = get().incomes;
+        await updateDoc(doc(db, 'users', user.uid), { incomes });
+      },
+      persistBucket: async () => {
+        const user = get().user;
+        if (!user?.uid) return;
+        const buckets = get().buckets;
+        await updateDoc(doc(db, 'users', user.uid), { buckets });
+      },
+      persistCard: async (card: CreditCard) => {
+        const user = get().user;
+        if (!user?.uid || !card.id) return;
+        const data = { ...card, userId: user.uid };
+        await setDoc(doc(db, 'creditCards', card.id), data);
+      },
+      persistCommitment: async (commitment: Commitment) => {
+        const user = get().user;
+        if (!user?.uid || !commitment.id) return;
+        const data = {
+          ...commitment,
+          userId: user.uid,
+          startDate: commitment.startDate instanceof Date ? commitment.startDate : new Date(commitment.startDate)
+        };
+        await setDoc(doc(db, 'commitments', commitment.id), data);
+      },
+      persistGroup: async (group: Group) => {
+        const user = get().user;
+        if (!user?.uid || !group.id) return;
+        // Groups might have multiple members, for now ensured current user is in members
+        const data = { ...group };
+        await setDoc(doc(db, 'groups', group.id), data);
+      },
+      deleteFromFirestore: async (collectionName: string, id: string) => {
+        const user = get().user;
+        if (!user?.uid) return;
+
+        if (collectionName === 'incomes') {
+          await get().persistIncome();
+        } else if (collectionName === 'buckets') {
+          await get().persistBucket();
+        } else {
+          // Map internal names to FS root collection names if needed
+          const fsCollection = collectionName === 'cards' ? 'creditCards' : collectionName;
+          await deleteDoc(doc(db, fsCollection, id));
+        }
+      }
     }),
     {
       name: 'scope-storage',

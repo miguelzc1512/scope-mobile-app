@@ -22,8 +22,9 @@ export function SelectGroupModal({ isOpen, onClose, groups, onSelect }: SelectGr
         <Modal isOpen={isOpen} onClose={onClose} title="Selecciona un Grupo">
             <View style={s.list}>
                 {groups.map((group) => {
-                    const isColor = group.avatar.startsWith('#');
-                    const isLight = isColor && isLightColor(group.avatar);
+                    const groupAvatar = group.avatar || '#6366f1';
+                    const isColor = groupAvatar.startsWith('#');
+                    const isLight = isColor && isLightColor(groupAvatar);
 
                     return (
                         <View key={group.id} style={[
@@ -39,11 +40,11 @@ export function SelectGroupModal({ isOpen, onClose, groups, onSelect }: SelectGr
                                 {isColor ? (
                                     <View style={[
                                         StyleSheet.absoluteFill,
-                                        { backgroundColor: group.avatar }
+                                        { backgroundColor: groupAvatar }
                                     ]} />
                                 ) : (
                                     <View style={StyleSheet.absoluteFill}>
-                                        <Image source={{ uri: group.avatar }} style={StyleSheet.absoluteFill} />
+                                        <Image source={{ uri: groupAvatar }} style={StyleSheet.absoluteFill} />
                                         <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
                                         <View style={s.overlay} />
                                     </View>
@@ -90,8 +91,8 @@ export function SelectGroupModal({ isOpen, onClose, groups, onSelect }: SelectGr
     );
 }
 
-function isLightColor(hex: string) {
-    if (!hex.startsWith('#')) return false;
+function isLightColor(hex: string | undefined) {
+    if (!hex || !hex.startsWith('#')) return false;
     const color = hex.replace('#', '');
     const r = parseInt(color.slice(0, 2), 16);
     const g = parseInt(color.slice(2, 4), 16);

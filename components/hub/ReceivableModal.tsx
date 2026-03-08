@@ -45,8 +45,9 @@ export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProp
             {/* Group Pills */}
             <View style={ms.list}>
                 {groups.map((group) => {
-                    const isColor = group.avatar.startsWith('#');
-                    const isLight = isColor && isLightColor(group.avatar);
+                    const groupAvatar = group.avatar || '#6366f1';
+                    const isColor = groupAvatar.startsWith('#');
+                    const isLight = isColor && isLightColor(groupAvatar);
 
                     return (
                         <View key={group.id} style={[
@@ -59,15 +60,15 @@ export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProp
                                 onPress={() => handleGroupPress(group)}
                                 style={ms.pillTouchable}
                             >
-                                {/* Background Layer moved inside content for better theme handling if needed */}
+                                {/* Background Layer */}
                                 {isColor ? (
                                     <View style={[
                                         StyleSheet.absoluteFill,
-                                        { backgroundColor: group.avatar }
+                                        { backgroundColor: groupAvatar }
                                     ]} />
                                 ) : (
                                     <View style={StyleSheet.absoluteFill}>
-                                        <Image source={{ uri: group.avatar }} style={StyleSheet.absoluteFill} />
+                                        <Image source={{ uri: groupAvatar }} style={StyleSheet.absoluteFill} />
                                         <BlurView intensity={20} tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
                                         <View style={[ms.overlay, { backgroundColor: isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.1)' }]} />
                                     </View>

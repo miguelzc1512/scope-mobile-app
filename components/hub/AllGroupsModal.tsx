@@ -34,8 +34,9 @@ export function AllGroupsModal({ isOpen, onClose, groups }: AllGroupsModalProps)
         <Modal isOpen={isOpen} onClose={onClose} title="Tus Grupos">
             <View style={s.list}>
                 {groups.map((group) => {
-                    const isColor = group.avatar.startsWith('#');
-                    const isLightGroup = isColor && isLightColor(group.avatar);
+                    const groupAvatar = group.avatar || '#6366f1';
+                    const isColor = groupAvatar.startsWith('#');
+                    const isLightGroup = isColor && isLightColor(groupAvatar);
 
                     return (
                         <View key={group.id} style={[
@@ -51,13 +52,13 @@ export function AllGroupsModal({ isOpen, onClose, groups }: AllGroupsModalProps)
                                 {isColor ? (
                                     <View style={[
                                         StyleSheet.absoluteFill,
-                                        { backgroundColor: group.avatar }
+                                        { backgroundColor: groupAvatar }
                                     ]} />
                                 ) : (
                                     <View style={StyleSheet.absoluteFill}>
                                         {isDark ? (
                                             <>
-                                                <Image source={{ uri: group.avatar }} style={StyleSheet.absoluteFill} />
+                                                <Image source={{ uri: groupAvatar }} style={StyleSheet.absoluteFill} />
                                                 <BlurView
                                                     intensity={30}
                                                     tint="dark"
@@ -120,8 +121,8 @@ export function AllGroupsModal({ isOpen, onClose, groups }: AllGroupsModalProps)
     );
 }
 
-function isLightColor(hex: string) {
-    if (!hex.startsWith('#')) return false;
+function isLightColor(hex: string | undefined) {
+    if (!hex || !hex.startsWith('#')) return false;
     const color = hex.replace('#', '');
     const r = parseInt(color.slice(0, 2), 16);
     const g = parseInt(color.slice(2, 4), 16);

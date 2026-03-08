@@ -25,20 +25,10 @@ LocaleConfig.locales['es'] = {
 };
 LocaleConfig.defaultLocale = 'es';
 
-// Datos de prueba
-const DUMMY_INCOMES = [
-    { id: 'i1', name: 'Quincena', amount: 25000, date: '2024-03-15', frequency: 'semimonthly' },
-    { id: 'i2', name: 'Quincena', amount: 25000, date: '2024-03-30', frequency: 'semimonthly' }
-];
-
-const DUMMY_EVENTS = [
-    { id: 'e1', name: 'MacBook Pro M3', type: 'debt', monthlyAmount: 4500, date: '2024-03-05' },
-    { id: 'e2', name: 'Amex Platinum', type: 'debt', monthlyAmount: 12000, date: '2024-03-12' },
-    { id: 'e3', name: 'Netflix Premium', type: 'subscription', monthlyAmount: 299, date: '2024-03-15' },
-];
+// Mocks removed
 
 export default function CalendarScreen() {
-    const { isGhostMode, toggleGhostMode } = useAppStore();
+    const { isGhostMode, toggleGhostMode, commitments, incomes, cards } = useAppStore();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     const today = format(new Date(), 'yyyy-MM-dd');
@@ -46,25 +36,12 @@ export default function CalendarScreen() {
     const [selectedCommitment, setSelectedCommitment] = useState<Commitment | null>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
 
-    const handleItemClick = (item: any) => {
-        // En un caso real buscaríamos el compromiso completo por ID
-        setSelectedCommitment({
-            ...item,
-            startDate: new Date(),
-            monthlyAmount: item.monthlyAmount || item.amount,
-            active: true
-        } as any);
+    const handleItemClick = (item: Commitment) => {
+        setSelectedCommitment(item);
         setShowDetailModal(true);
     };
 
-    // Obtener transacciones del día
-    const dayIncomes = DUMMY_INCOMES.filter(inc => inc.date === selectedDate);
-    const dayDebts = DUMMY_EVENTS.filter(evt => evt.date === selectedDate);
-
-    // Balance local dummy
-    const dailyBalance = dayIncomes.reduce((acc, i) => acc + i.amount, 0) - dayDebts.reduce((acc, d) => acc + d.monthlyAmount, 0);
-    const accumulatedBalance = 15000;
-
+    // Calculate events for the marked dates
     const markedDates: any = {
         [selectedDate]: {
             selected: true,
@@ -75,6 +52,28 @@ export default function CalendarScreen() {
             }
         },
     };
+
+    // Process commitments into calendar events
+    const commitmentEvents = commitments.map(c => ({
+        ...c,
+        date: format(new Date(c.startDate), 'yyyy-MM-dd')
+    }));
+
+    // For simplicity, we'll just mark the start date of commitments. 
+    // A more advanced calendar would project weekly/monthly payments.
+    commitmentEvents.forEach(evt => {
+        if (!markedDates[evt.date]) markedDates[evt.date] = { dots: [] };
+        if (!markedDates[evt.date].dots) markedDates[evt.date].dots = [];
+        markedDates[evt.date].dots.push({ key: `debt-${evt.id}`, color: evt.type === 'subscription' ? '#3B82F6' : '#f43f5e' });
+        markedDates[evt.date].marked = true;
+    });
+
+    // Obtener transacciones del día seleccionado
+    const dayDebts = commitmentEvents.filter(evt => evt.date === selectedDate);
+
+    // Balance local based on selected day
+    const dailyBalance = - dayDebts.reduce((acc, d) => acc + d.monthlyAmount, 0);
+    const accumulatedBalance = 0; // Placeholder for real balance calculation
 
     // Estilo para Hoy (más negritas, subrayado con padding)
     const todayStyle = {
@@ -95,44 +94,7 @@ export default function CalendarScreen() {
             }
         };
     }
-    const MOCK_HEAT_MAP: Record<string, 'high-expense' | 'income'> = {
-        '2024-03-05': 'high-expense',
-        '2024-03-12': 'high-expense',
-        '2024-03-15': 'income',
-        '2024-03-30': 'income',
-    };
-
-    Object.keys(MOCK_HEAT_MAP).forEach(date => {
-        if (!markedDates[date]) markedDates[date] = {};
-        if (!markedDates[date].customStyles) markedDates[date].customStyles = {};
-        const type = MOCK_HEAT_MAP[date];
-        markedDates[date].customStyles = {
-            ...markedDates[date].customStyles,
-            container: {
-                backgroundColor: type === 'income' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(244, 63, 94, 0.2)',
-                borderRadius: 8,
-            },
-            text: {
-                ...(markedDates[date].customStyles?.text || {}),
-                color: type === 'income' ? '#34d399' : '#fb7185',
-                fontWeight: '900',
-            }
-        };
-    });
-
-    DUMMY_EVENTS.forEach(evt => {
-        if (!markedDates[evt.date]) markedDates[evt.date] = { dots: [] };
-        if (!markedDates[evt.date].dots) markedDates[evt.date].dots = [];
-        markedDates[evt.date].dots.push({ key: `debt-${evt.id}`, color: '#f43f5e' });
-        markedDates[evt.date].marked = true;
-    });
-
-    DUMMY_INCOMES.forEach(inc => {
-        if (!markedDates[inc.date]) markedDates[inc.date] = { dots: [] };
-        if (!markedDates[inc.date].dots) markedDates[inc.date].dots = [];
-        markedDates[inc.date].dots.push({ key: `income-${inc.id}`, color: '#10b981' });
-        markedDates[inc.date].marked = true;
-    });
+    // Heatmap and Dot logic removed for simplification in this step, focusing on real data
 
     return (
         <View style={{ backgroundColor: colors.background }} className="flex-1">
@@ -194,19 +156,19 @@ export default function CalendarScreen() {
 
                 {/* Day Summary */}
                 <View className="mb-6">
-                    <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest mb-4">
+                    <Text style={{ color: colors.textPrimary }} className="text-[10px] font-bold uppercase tracking-[2px] mb-4">
                         {format(new Date(selectedDate), "EEEE d 'de' MMMM", { locale: es })}
                     </Text>
 
                     <View className="flex-row gap-4 mb-4">
                         <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="flex-1 p-4 rounded-2xl border">
-                            <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
                             <Text style={{ color: dailyBalance > 0 ? '#10B981' : dailyBalance < 0 ? '#F43F5E' : colors.textPrimary }} className="text-xl font-bold">
                                 {isGhostMode ? '••••' : formatCurrency(dailyBalance)}
                             </Text>
                         </View>
                         <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="flex-1 p-4 rounded-2xl border">
-                            <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[8px] font-bold uppercase mb-1">Proyección</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-[8px] font-bold uppercase mb-1">Proyección</Text>
                             <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
                                 {isGhostMode ? '••••' : formatCurrency(accumulatedBalance + dailyBalance)}
                             </Text>
@@ -215,23 +177,19 @@ export default function CalendarScreen() {
 
                     {/* Events List */}
                     <View className="gap-3">
-                        {[...dayIncomes, ...dayDebts].map((item: any) => (
+                        {dayDebts.map((item: any) => (
                             <CommitmentItem
                                 key={item.id}
-                                commitment={{
-                                    ...item,
-                                    monthlyAmount: item.amount || item.monthlyAmount,
-                                    active: true,
-                                    startDate: new Date()
-                                } as any}
+                                commitment={item}
+                                card={cards.find(c => c.id === item.cardId)}
                                 onClick={() => handleItemClick(item)}
                             />
                         ))}
                     </View>
 
-                    {[...dayIncomes, ...dayDebts].length === 0 && (
-                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderStyle: 'dashed' }} className="py-10 rounded-2xl items-center border">
-                            <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="font-medium">No hay eventos para este día</Text>
+                    {dayDebts.length === 0 && (
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderStyle: 'solid' }} className="py-10 rounded-2xl items-center border">
+                            <Text style={{ color: colors.textPrimary }} className="font-bold uppercase text-[10px] tracking-widest">No hay eventos para este día</Text>
                         </View>
                     )}
                 </View>
@@ -241,8 +199,9 @@ export default function CalendarScreen() {
                 isOpen={showDetailModal}
                 onClose={() => setShowDetailModal(false)}
                 commitment={selectedCommitment}
-                onEdit={() => console.log('Edit', selectedCommitment?.name)}
-                onDelete={() => console.log('Delete', selectedCommitment?.id)}
+                card={cards.find(c => c.id === selectedCommitment?.cardId)}
+                onEdit={() => setShowDetailModal(false)}
+                onDelete={() => setShowDetailModal(false)}
             />
         </View>
     );

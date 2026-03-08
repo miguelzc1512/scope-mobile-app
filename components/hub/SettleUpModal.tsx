@@ -46,8 +46,9 @@ export function SettleUpModal({ isOpen, onClose, groups }: SettleUpModalProps) {
             {/* Group Pills */}
             <View style={ms.list}>
                 {groups.map((group) => {
-                    const isColor = group.avatar.startsWith('#');
-                    const isLight = isColor && isLightColor(group.avatar);
+                    const groupAvatar = group.avatar || '#6366f1';
+                    const isColor = groupAvatar.startsWith('#');
+                    const isLight = isColor && isLightColor(groupAvatar);
 
                     return (
                         <View key={group.id} style={[
@@ -64,11 +65,11 @@ export function SettleUpModal({ isOpen, onClose, groups }: SettleUpModalProps) {
                                 {isColor ? (
                                     <View style={[
                                         StyleSheet.absoluteFill,
-                                        { backgroundColor: group.avatar }
+                                        { backgroundColor: groupAvatar }
                                     ]} />
                                 ) : (
                                     <View style={StyleSheet.absoluteFill}>
-                                        <Image source={{ uri: group.avatar }} style={StyleSheet.absoluteFill} />
+                                        <Image source={{ uri: groupAvatar }} style={StyleSheet.absoluteFill} />
                                         <BlurView intensity={20} tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
                                         <View style={[ms.overlay, { backgroundColor: isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.1)' }]} />
                                     </View>
@@ -117,8 +118,8 @@ export function SettleUpModal({ isOpen, onClose, groups }: SettleUpModalProps) {
     );
 }
 
-function isLightColor(hex: string) {
-    if (!hex.startsWith('#')) return false;
+function isLightColor(hex: string | undefined) {
+    if (!hex || !hex.startsWith('#')) return false;
     const color = hex.replace('#', '');
     const r = parseInt(color.slice(0, 2), 16);
     const g = parseInt(color.slice(2, 4), 16);
@@ -142,7 +143,7 @@ const ms = StyleSheet.create({
         letterSpacing: 2,
     },
     totalAmount: {
-        color: '#F87171',
+        color: '#FB7185',
         fontSize: 20,
         fontWeight: '900',
         letterSpacing: -0.5,
@@ -187,7 +188,7 @@ const ms = StyleSheet.create({
         borderWidth: 1,
     },
     amountText: {
-        color: '#F87171',
+        color: '#FB7185',
         fontSize: 14,
         fontWeight: '900',
         letterSpacing: -0.5,

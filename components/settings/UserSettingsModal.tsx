@@ -19,6 +19,8 @@ import {
 
 import { useAppStore, getTotalIncome } from '../../store/appStore';
 import { useTheme, ThemePreference } from '../../context/ThemeContext';
+import { auth } from '../../services/firebase/firebase';
+import { signOut } from 'firebase/auth';
 
 import { IncomeManagerModal } from './IncomeManagerModal';
 import { SubscriptionPlanModal } from './SubscriptionPlanModal';
@@ -36,7 +38,7 @@ const THEME_OPTIONS: { key: ThemePreference; label: string; icon: typeof Sun }[]
 ];
 
 export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
-    const { isGhostMode, toggleGhostMode, language, setLanguage, incomes, currentPlan } = useAppStore();
+    const { user, isGhostMode, toggleGhostMode, language, setLanguage, incomes, currentPlan, logout } = useAppStore();
     const { preference, setPreference, colors, isDark } = useTheme();
     const [isIncomeModalOpen, setIsIncomeModalOpen] = React.useState(false);
     const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = React.useState(false);
@@ -53,8 +55,12 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                         style={{ backgroundColor: colors.surfaceHover, borderColor: colors.border }}>
                         <UserCircle size={48} color={colors.textPrimary} />
                     </View>
-                    <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">Miguel Z.</Text>
-                    <Text style={{ color: colors.textMuted }} className="text-sm">miguel@scope.app</Text>
+                    <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
+                        {user?.displayName || 'Usuario'}
+                    </Text>
+                    <Text style={{ color: colors.textMuted }} className="text-sm">
+                        {user?.email || 'Sin correo vinculado'}
+                    </Text>
                 </View>
 
                 {/* Account Settings */}
@@ -201,7 +207,14 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                 </View>
 
                 {/* Log Out */}
-                <TouchableOpacity className="flex-row items-center justify-center py-6 mt-4">
+                <TouchableOpacity
+                    className="flex-row items-center justify-center py-6 mt-4"
+                    onPress={async () => {
+                        await signOut(auth);
+                        logout();
+                        onClose();
+                    }}
+                >
                     <LogOut size={18} color="#EF4444" style={{ marginRight: 8 }} />
                     <Text className="text-red-500 font-bold">Cerrar Sesión</Text>
                 </TouchableOpacity>

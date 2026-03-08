@@ -56,3 +56,11 @@ export interface Bucket {
     percentage: number;
     color: string;
 }
+
+export interface Group {
+    id: string;
+    name: string;
+    amount: number;
+    avatar: string;
+    type: string;
+}

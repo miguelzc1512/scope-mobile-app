@@ -12,6 +12,8 @@ import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-rean
 import { DarkTheme, DefaultTheme, ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ThemeProvider, useTheme } from '../context/ThemeContext';
+import { auth } from '../services/firebase/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 
 // Silence non-critical Reanimated strict-mode warnings
 configureReanimatedLogger({ level: ReanimatedLogLevel.warn, strict: false });
@@ -35,9 +37,17 @@ const asyncStoragePersister = createAsyncStoragePersister({
     storage: AsyncStorage,
 });
 
-/** Inner layout that consumes the theme context */
+import { useAppStore } from '../store/appStore';
+import AuthScreen from './auth';
+
+/** Inner layout that consumes the theme context and auth state */
 function ThemedLayout() {
     const { isDark } = useTheme();
+    const isAuthenticated = useAppStore(state => state.isAuthenticated);
+
+    if (!isAuthenticated) {
+        return <AuthScreen />;
+    }
 
     return (
         <View style={{ flex: 1 }} className={isDark ? 'dark' : ''}>
@@ -59,7 +69,22 @@ export default function RootLayout() {
         // Add your custom fonts here
     });
 
+    const setUser = useAppStore(state => state.setUser);
+    const syncData = useAppStore(state => state.syncData);
+
     useEffect(() => {
+        let syncUnsubscribe: (() => void) | null = null;
+
+        const unsubscribe = onAuthStateChanged(auth, async (user) => {
+            setUser(user);
+            if (user) {
+                syncUnsubscribe = await syncData(user.uid);
+            } else {
+                if (syncUnsubscribe) syncUnsubscribe();
+                syncUnsubscribe = null;
+            }
+        });
+
         if (loaded) {
             SplashScreen.hideAsync().catch(() => { });
             persistQueryClient({
@@ -67,7 +92,12 @@ export default function RootLayout() {
                 persister: asyncStoragePersister,
             });
         }
-    }, [loaded]);
+
+        return () => {
+            unsubscribe();
+            if (syncUnsubscribe) syncUnsubscribe();
+        };
+    }, [loaded, setUser, syncData]);
 
     if (!loaded) return null;
 

@@ -82,8 +82,8 @@ export function CreateGroupModal({ isOpen, onClose, onSave }: CreateGroupModalPr
             <View>
 
                 {/* Live Preview Header Card - BLEEDS INTO MODAL PADDING */}
-                <View style={[s.previewCard, selectedImage.startsWith('#') && { backgroundColor: selectedImage }]}>
-                    {!selectedImage.startsWith('#') && <Image source={{ uri: selectedImage }} style={StyleSheet.absoluteFill} />}
+                <View style={[s.previewCard, (selectedImage?.startsWith('#') ?? true) && { backgroundColor: selectedImage || '#6366f1' }]}>
+                    {selectedImage && !selectedImage.startsWith('#') && <Image source={{ uri: selectedImage }} style={StyleSheet.absoluteFill} />}
                     <View style={s.previewOverlay} />
                     <View style={s.previewContent}>
                         <View className="bg-white/20 self-start px-3 py-1 rounded-full mb-2">

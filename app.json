@@ -2,6 +2,7 @@
   "expo": {
     "name": "scope-mobile",
     "slug": "scope-mobile",
+    "scheme": "scope-mobile",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,10 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.scope.mobile"
+      "bundleIdentifier": "com.scopefinance.app.service"
     },
     "android": {
-      "package": "com.scope.mobile",
+      "package": "com.scopefinance.app.service",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -30,7 +31,9 @@
     },
     "plugins": [
       "expo-router",
-      "expo-font"
+      "expo-font",
+      "expo-web-browser",
+      "@react-native-google-signin/google-signin"
     ]
   }
 }

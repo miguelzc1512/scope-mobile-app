@@ -14,7 +14,7 @@ import { useTheme } from '../../context/ThemeContext';
 import type { CreditCard, Commitment } from '../../types';
 
 export default function CardsScreen() {
-    const { isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment } = useAppStore();
+    const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment } = useAppStore();
     const { colors, isDark } = useTheme();
 
     const [showAddModal, setShowAddModal] = useState(false);
@@ -36,7 +36,8 @@ export default function CardsScreen() {
         if (newCard.id) {
             updateCard({ ...newCard } as CreditCard);
         } else {
-            addCard({ ...newCard, userId: 'user1' } as CreditCard);
+            if (!user?.uid) return;
+            addCard({ ...newCard, userId: user.uid } as CreditCard);
         }
         setEditingCard(null);
     };

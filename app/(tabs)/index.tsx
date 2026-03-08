@@ -1,5 +1,5 @@
-import { useState, useMemo } from 'react';
-import { View, Text, ScrollView, Platform, TouchableOpacity, LayoutAnimation } from 'react-native';
+import React, { useState, useMemo, useEffect } from 'react';
+import { View, Text, ScrollView, Platform, TouchableOpacity, LayoutAnimation, Dimensions, StatusBar, Alert } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
@@ -16,17 +16,17 @@ import { SimulatorModal } from '../../components/simulator/SimulatorModal';
 import { UserSettingsModal } from '../../components/settings/UserSettingsModal';
 import { Settings, User, Eye, EyeOff, CreditCard as CreditCardIcon, Repeat, Archive, Wallet, ChevronDown, ChevronUp, Plus, Activity } from 'lucide-react-native';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
+import { CreditCard, Commitment } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import * as Haptics from 'expo-haptics';
-import type { Commitment, CreditCard } from '../../types';
 
 
 
 export default function DashboardScreen() {
-    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, addCommitment, updateCommitment, deleteCommitment } = useAppStore();
+    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, buckets, addCommitment, updateCommitment, deleteCommitment, setUser, user } = useAppStore();
     const { colors, isDark } = useTheme();
     const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]);
 
@@ -40,14 +40,18 @@ export default function DashboardScreen() {
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [editingCommitment, setEditingCommitment] = useState<Commitment | null>(null);
 
-    const debtTotal = commitments.reduce((acc, c) => acc + (c.active && c.type === 'debt' ? c.monthlyAmount : 0), 0);
+    const debtTotal = commitments.reduce((acc, c) => acc + (c.active && c.type === 'debt' && c.source !== 'hub' ? c.monthlyAmount : 0), 0);
     const subTotal = commitments.reduce((acc, c) => acc + (c.active && c.type === 'subscription' ? c.monthlyAmount : 0), 0);
-    const bucketsTotal = totalIncome * 0.15; // 15% Savings Goal (Aesthetic placeholder)
-    const hubTotal = 1500; // Other liabilities (Aesthetic placeholder)
+
+    // Real calculation for Buckets (Savings) based on income percentage
+    const bucketsTotal = buckets.reduce((acc, b) => acc + (totalIncome * (b.percentage / 100)), 0);
+
+    // Shared or 'hub' commitments
+    const hubTotal = commitments.reduce((acc, c) => acc + (c.active && c.source === 'hub' ? c.monthlyAmount : 0), 0);
 
     const dummyCommitted = debtTotal + subTotal + bucketsTotal + hubTotal;
     const freeToSpend = totalIncome - dummyCommitted;
-    const percentage = (dummyCommitted / totalIncome) * 100;
+    const percentage = totalIncome > 0 ? (dummyCommitted / totalIncome) * 100 : 0;
 
     const currentMonthYear = format(new Date(), "MMMM yyyy", { locale: es });
     const insets = useSafeAreaInsets();
@@ -68,6 +72,7 @@ export default function DashboardScreen() {
         setSelectedCommitment(commit);
         setShowDetailModal(true);
     };
+
 
     const handleEditCommitment = () => {
         if (!selectedCommitment) return;
@@ -282,6 +287,9 @@ export default function DashboardScreen() {
                     )}
                 </View>
 
+
+                {/* Bottom Spacer */}
+                <View style={{ height: 100 }} />
             </ScrollView>
 
             {/* Overlays & Modals */}

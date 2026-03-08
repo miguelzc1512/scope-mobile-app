@@ -21,21 +21,22 @@ import { AddActionModal } from '../../components/hub/AddActionModal';
 import { SelectGroupModal } from '../../components/hub/SelectGroupModal';
 import { AddExpenseModal } from '../../components/hub/AddExpenseModal';
 
-const MOCK_GROUPS = [
-    { id: 'g0', name: 'Prueba', amount: 0, avatar: '#FACC15', type: 'Viaje' },
-    { id: 'g1', name: 'Familia', amount: 4550, avatar: 'https://i.pravatar.cc/100?img=11', type: 'Hogar' },
-    { id: 'g2', name: 'Viaje Cancún', amount: 3200, avatar: 'https://i.pravatar.cc/100?img=12', type: 'Viaje' },
-    { id: 'g3', name: 'Roomies', amount: 1300, avatar: 'https://i.pravatar.cc/100?img=33', type: 'Hogar' },
-    { id: 'g4', name: 'Oficina', amount: 2800, avatar: '#14B8A6', type: 'Trabajo' },
-    { id: 'g5', name: 'Gym Bros', amount: 0, avatar: '#000000', type: 'Personal' },
-];
+// Mocks removed
 
 export default function HubScreen() {
     const router = useRouter();
-    const { isGhostMode, toggleGhostMode } = useAppStore();
+    const { isGhostMode, toggleGhostMode, groups, commitments } = useAppStore();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
-    const [groups, setGroups] = useState(MOCK_GROUPS);
+    // Calulated balances from real commitments (source === 'hub')
+    const debtTotal = commitments
+        .filter(c => c.source === 'hub' && c.type === 'debt')
+        .reduce((sum, c) => sum + c.monthlyAmount, 0);
+
+    const receivableTotal = commitments
+        .filter(c => c.source === 'hub' && c.type === 'subscription') // Reusing subscription type for receivables in mock logic or mapping it differently
+        .reduce((sum, c) => sum + c.monthlyAmount, 0);
+
     const [showSettleModal, setShowSettleModal] = useState(false);
     const [showReceivableModal, setShowReceivableModal] = useState(false);
     const [showCreateModal, setShowCreateModal] = useState(false);
@@ -53,8 +54,8 @@ export default function HubScreen() {
     };
 
     const handlePayPress = (groupCount: number) => {
-        if (groupCount === 1) {
-            router.push(`/groups/${MOCK_GROUPS[0].id}`);
+        if (groupCount === 1 && groups[0]) {
+            router.push(`/groups/${groups[0].id}`);
         } else {
             setShowSettleModal(true);
         }
@@ -108,9 +109,9 @@ export default function HubScreen() {
                     {/* Grupos Activos - Modern Horizontal Scroll */}
                     <View className="mb-8">
                         <View className="flex-row justify-between items-center mb-5 px-1">
-                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2px]">Grupos Activos</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-[10px] font-black uppercase tracking-[2px]">Grupos Activos</Text>
                             <TouchableOpacity onPress={() => setShowAllGroups(true)}>
-                                <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-bold uppercase tracking-wider">Ver Todos</Text>
+                                <Text style={{ color: colors.textPrimary }} className="text-[10px] font-bold uppercase tracking-wider">Ver Todos</Text>
                             </TouchableOpacity>
                         </View>
                         <ScrollView
@@ -138,11 +139,13 @@ export default function HubScreen() {
                                     })}
                                 >
                                     <View className="w-16 h-16 rounded-full border-2 border-border p-0.5 mb-2">
-                                        <View className="w-full h-full rounded-full bg-surface overflow-hidden border border-borderShadow">
-                                            {group.avatar.startsWith('#') ? (
+                                        <View className="w-full h-full rounded-full bg-surface overflow-hidden">
+                                            {group.avatar?.startsWith('#') ? (
                                                 <View style={{ width: '100%', height: '100%', backgroundColor: group.avatar }} />
-                                            ) : (
+                                            ) : group.avatar ? (
                                                 <Image source={{ uri: group.avatar }} className="w-full h-full opacity-90" />
+                                            ) : (
+                                                <View style={{ width: '100%', height: '100%', backgroundColor: '#6366f1' }} />
                                             )}
                                         </View>
                                     </View>
@@ -165,25 +168,25 @@ export default function HubScreen() {
                                 <View className="bg-rose-500/20 p-3 rounded-2xl mr-4">
                                     <ArrowDownLeft color="#F43F5E" size={20} />
                                 </View>
-                                <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="font-black text-xs uppercase tracking-[3px]">Debes</Text>
+                                <Text style={{ color: colors.textPrimary }} className="font-black text-xs uppercase tracking-[3px]">Debes</Text>
                             </View>
                             <View className="flex-row items-baseline">
                                 <Text className="text-6xl font-black text-rose-400 tracking-tighter">
-                                    {isGhostMode ? '••••' : formatCurrency(9050).split('.')[0]}
+                                    {isGhostMode ? '••••' : formatCurrency(debtTotal).split('.')[0]}
                                 </Text>
                                 <Text className="text-2xl font-black text-rose-400/50 mb-1 ml-1">
-                                    {isGhostMode ? '' : '.00'}
+                                    {isGhostMode ? '' : `.${formatCurrency(debtTotal).split('.')[1] || '00'}`}
                                 </Text>
                             </View>
                             <View className="mt-10 flex-row items-center justify-between border-t border-border pt-8 -mr-4">
                                 <View style={{ flex: 1, paddingRight: 8 }}>
-                                    <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[13px] font-black uppercase tracking-[1px]">Saldo Pendiente</Text>
+                                    <Text style={{ color: colors.textPrimary }} className="text-[13px] font-black uppercase tracking-[1px]">Saldo Pendiente</Text>
                                 </View>
                                 <TouchableOpacity
                                     activeOpacity={0.8}
                                     style={{ backgroundColor: '#F43F5E' }}
                                     className="px-5 py-4 rounded-[20px] shadow-2xl"
-                                    onPress={() => handlePayPress(MOCK_GROUPS.length)}
+                                    onPress={() => handlePayPress(groups.length)}
                                 >
                                     <Text style={{ color: 'white' }} className="text-[10px] font-black uppercase tracking-[1px]">PAGAR AHORA</Text>
                                 </TouchableOpacity>
@@ -199,19 +202,19 @@ export default function HubScreen() {
                                 <View className="bg-emerald-500/20 p-3 rounded-2xl mr-4">
                                     <ArrowUpRight color="#10B981" size={20} />
                                 </View>
-                                <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="font-black text-xs uppercase tracking-[3px]">Te deben</Text>
+                                <Text style={{ color: colors.textPrimary }} className="font-black text-xs uppercase tracking-[3px]">Te deben</Text>
                             </View>
                             <View className="flex-row items-baseline">
                                 <Text className="text-6xl font-black text-emerald-400 tracking-tighter">
-                                    {isGhostMode ? '••••' : formatCurrency(2500).split('.')[0]}
+                                    {isGhostMode ? '••••' : formatCurrency(receivableTotal).split('.')[0]}
                                 </Text>
                                 <Text className="text-2xl font-black text-emerald-400/50 mb-1 ml-1">
-                                    {isGhostMode ? '' : '.00'}
+                                    {isGhostMode ? '' : `.${formatCurrency(receivableTotal).split('.')[1] || '00'}`}
                                 </Text>
                             </View>
                             <View className="mt-10 flex-row items-center justify-between border-t border-border pt-8 -mr-4">
                                 <View style={{ flex: 1, paddingRight: 8 }}>
-                                    <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[13px] font-black uppercase tracking-[1px]">Pendiente de cobro</Text>
+                                    <Text style={{ color: colors.textPrimary }} className="text-[13px] font-black uppercase tracking-[1px]">Pendiente de cobro</Text>
                                 </View>
                                 <TouchableOpacity
                                     activeOpacity={0.8}
@@ -248,7 +251,7 @@ export default function HubScreen() {
                 isOpen={showCreateModal}
                 onClose={() => setShowCreateModal(false)}
                 onSave={(newGroup) => {
-                    setGroups(prev => [newGroup, ...prev]);
+                    // This will be handled by Firestore observer
                 }}
             />
 
