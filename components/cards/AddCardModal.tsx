@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, TextInput, ScrollView, ActivityIndicator,
 import { LinearGradient } from 'expo-linear-gradient';
 import { Modal } from '../ui/Modal';
 import { HolographicCard, COLOR_DEFINITIONS } from './HolographicCard';
+import { useTheme } from '../../context/ThemeContext';
 import type { CreditCard } from '../../types';
 
 const COLORS = [
@@ -34,6 +35,7 @@ interface AddCardModalProps {
 }
 
 export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCardModalProps) {
+    const { colors, isDark } = useTheme();
     const [alias, setAlias] = useState('');
     const [last4, setLast4] = useState('');
     const [color, setColor] = useState('bg-zinc-900');
@@ -164,15 +166,23 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
             </View>
 
             {/* Network Selector */}
-            <Text style={s.label}>Red</Text>
+            <Text style={[s.label, { color: colors.textSecondary }]}>Red</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
                 {NETWORKS.map(n => (
                     <TouchableOpacity
                         key={n.id}
                         onPress={() => setIcon(n.id)}
-                        style={[s.netPill, icon === n.id && s.netPillActive]}
+                        style={[
+                            s.netPill,
+                            { borderColor: colors.border },
+                            icon === n.id && { backgroundColor: isDark ? '#E0E0E0' : '#000000', borderColor: isDark ? '#E0E0E0' : '#000000' }
+                        ]}
                     >
-                        <Text style={[s.netPillText, icon === n.id && s.netPillTextActive]}>{n.label}</Text>
+                        <Text style={[
+                            s.netPillText,
+                            { color: colors.textMuted },
+                            icon === n.id && { color: isDark ? '#000' : '#FFF' }
+                        ]}>{n.label}</Text>
                     </TouchableOpacity>
                 ))}
             </View>
@@ -184,6 +194,8 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                 onChangeText={(t: string) => { setAlias(t); if (errors.alias) setErrors(prev => ({ ...prev, alias: '' })); }}
                 placeholder="ej. Amex Platinum"
                 error={errors.alias}
+                colors={colors}
+                inputStyle={{ paddingBottom: 16 }}
             />
 
             <FormField
@@ -197,6 +209,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                 keyboardType="number-pad"
                 maxLength={4}
                 error={errors.last4}
+                colors={colors}
             />
 
             <FormField
@@ -205,6 +218,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                 onChangeText={setLimit}
                 placeholder="0.00"
                 keyboardType="decimal-pad"
+                colors={colors}
             />
 
             <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -222,6 +236,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                     maxLength={5}
                     style={{ flex: 1 }}
                     error={errors.expiryDate}
+                    colors={colors}
                 />
                 <FormField
                     label="Interés (CAT %)"
@@ -236,6 +251,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                     maxLength={3}
                     style={{ flex: 1 }}
                     error={errors.interestRate}
+                    colors={colors}
                 />
             </View>
 
@@ -252,6 +268,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                     maxLength={2}
                     style={{ flex: 1 }}
                     error={errors.cutoffDay}
+                    colors={colors}
                 />
                 <FormField
                     label="Día de Pago"
@@ -265,11 +282,12 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                     maxLength={2}
                     style={{ flex: 1 }}
                     error={errors.paymentDueDay}
+                    colors={colors}
                 />
             </View>
 
             {/* Color Swatches */}
-            <Text style={[s.label, { marginBottom: 10 }]}>Color de Tarjeta</Text>
+            <Text style={[s.label, { color: colors.textSecondary, marginBottom: 10 }]}>Color de Tarjeta</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
                 {COLORS.map(c => {
                     const def = COLOR_DEFINITIONS[c.key];
@@ -281,7 +299,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                                 width: 38, height: 38, borderRadius: 19,
                                 overflow: 'hidden',
                                 borderWidth: color === c.key ? 3 : 1,
-                                borderColor: color === c.key ? '#E0E0E0' : '#3F3F46',
+                                borderColor: color === c.key ? colors.textPrimary : colors.border,
                             }}
                         >
                             {def ? (
@@ -301,16 +319,20 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
 
             {/* Actions */}
             <View style={{ flexDirection: 'row', gap: 12 }}>
-                <TouchableOpacity onPress={handleClose} style={s.btnOutline}>
-                    <Text style={{ color: '#9CA3AF', fontWeight: 'bold', fontSize: 15 }}>Cancelar</Text>
+                <TouchableOpacity onPress={handleClose} style={[s.btnOutline, { borderColor: colors.border }]}>
+                    <Text style={{ color: colors.textMuted, fontWeight: 'bold', fontSize: 15 }}>Cancelar</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                     onPress={handleSubmit}
                     disabled={!alias.trim() || last4.length !== 4 || loading}
-                    style={[s.btnPrimary, (!alias.trim() || last4.length !== 4 || loading) && { opacity: 0.4 }]}
+                    style={[
+                        s.btnPrimary,
+                        { backgroundColor: colors.textPrimary },
+                        (!alias.trim() || last4.length !== 4 || loading) && { opacity: 0.4 }
+                    ]}
                 >
-                    {loading ? <ActivityIndicator color="#000" /> : (
-                        <Text style={{ color: '#000', fontWeight: 'bold', fontSize: 15 }}>
+                    {loading ? <ActivityIndicator color={colors.background} /> : (
+                        <Text style={{ color: colors.background, fontWeight: 'bold', fontSize: 15 }}>
                             {initialData ? "Guardar Cambios" : "Agregar Tarjeta"}
                         </Text>
                     )}
@@ -320,13 +342,18 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
     );
 }
 
-const FormField = ({ label, error, style, ...props }: any) => (
+const FormField = ({ label, error, style, colors, ...props }: any) => (
     <View style={[{ marginBottom: 16 }, style]}>
-        <Text style={s.label}>{label}</Text>
+        <Text style={[s.label, { color: colors.textSecondary }]}>{label}</Text>
         <TextInput
             {...props}
-            placeholderTextColor="#666"
-            style={[s.input, error ? { borderColor: '#F43F5E', borderWidth: 2 } : null]}
+            placeholderTextColor={colors.textMuted}
+            style={[
+                s.input,
+                { backgroundColor: colors.background, color: colors.textPrimary, borderColor: colors.border },
+                error ? { borderColor: '#F43F5E', borderWidth: 2 } : null,
+                props.inputStyle
+            ]}
         />
         {error ? (
             <Text style={{ color: '#F43F5E', fontSize: 11, fontWeight: 'bold', marginTop: 4, marginLeft: 4 }}>
@@ -339,14 +366,12 @@ const FormField = ({ label, error, style, ...props }: any) => (
 const s = StyleSheet.create({
     errorBox: { backgroundColor: 'rgba(239,68,68,0.15)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', borderRadius: 12, padding: 12, marginBottom: 16 },
     errorText: { color: '#F87171', fontSize: 14, fontWeight: '500' },
-    label: { color: '#9CA3AF', fontSize: 13, fontWeight: '600', marginBottom: 6, marginLeft: 4 },
-    input: { backgroundColor: '#1A1A1A', color: '#E0E0E0', borderWidth: 1, borderColor: '#3F3F46', borderRadius: 12, paddingHorizontal: 16, height: 48, paddingVertical: 0, fontSize: 16 },
+    label: { fontSize: 13, fontWeight: '600', marginBottom: 6, marginLeft: 4 },
+    input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 16, height: 48, paddingVertical: 0, fontSize: 16 },
 
-    netPill: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: '#3F3F46' },
-    netPillActive: { backgroundColor: '#E0E0E0', borderColor: '#E0E0E0' },
-    netPillText: { fontSize: 12, fontWeight: 'bold', color: '#9CA3AF' },
-    netPillTextActive: { color: '#000' },
+    netPill: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', borderWidth: 1 },
+    netPillText: { fontSize: 12, fontWeight: 'bold' },
 
-    btnOutline: { flex: 1, paddingVertical: 14, borderRadius: 12, borderWidth: 1, borderColor: '#3F3F46', alignItems: 'center' },
-    btnPrimary: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#E0E0E0', alignItems: 'center' },
+    btnOutline: { flex: 1, paddingVertical: 14, borderRadius: 12, borderWidth: 1, alignItems: 'center' },
+    btnPrimary: { flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
 });

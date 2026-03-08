@@ -1,6 +1,7 @@
 import React from 'react';
 import { TextInput, TextInputProps, View, Text } from 'react-native';
 import { cn } from '../../utils/cn';
+import { useTheme } from '../../context/ThemeContext';
 
 export interface InputProps extends TextInputProps {
     label?: string;
@@ -8,19 +9,31 @@ export interface InputProps extends TextInputProps {
 }
 
 const Input = React.forwardRef<TextInput, InputProps>(
-    ({ className, label, error, ...props }, ref) => {
+    ({ className, label, error, style, ...props }, ref) => {
+        const { colors, isDark } = useTheme();
+
         return (
             <View className="w-full mb-4">
                 {label && (
-                    <Text className="text-gray-400 text-sm mb-2 font-medium">
+                    <Text style={{ color: colors.textSecondary }} className="text-sm mb-2 font-medium">
                         {label}
                     </Text>
                 )}
                 <TextInput
                     ref={ref}
-                    placeholderTextColor="#666666" // muted-foreground equivalent
+                    placeholderTextColor={isDark ? "#666666" : "#A1A1AA"}
+                    style={[
+                        {
+                            backgroundColor: colors.surface,
+                            borderColor: colors.border,
+                            color: colors.textPrimary,
+                            textAlignVertical: 'center',
+                            includeFontPadding: false, // Helps with vertical centering on Android
+                        },
+                        style
+                    ]}
                     className={cn(
-                        "h-14 w-full rounded-md border border-gray-700 bg-[#1A1A1A] px-4 text-base text-[#E0E0E0] focus:border-gray-500", // metallic.black and silver.light
+                        "h-14 w-full rounded-xl border px-4 text-lg",
                         error && "border-red-500",
                         className
                     )}

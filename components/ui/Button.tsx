@@ -2,6 +2,7 @@ import React from 'react';
 import { Text, TouchableOpacity, TouchableOpacityProps, StyleProp, ViewStyle, ActivityIndicator } from 'react-native';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../utils/cn';
+import { useTheme } from '../../context/ThemeContext';
 
 const buttonVariants = cva(
     "flex-row items-center justify-center rounded-md active:opacity-70 transition-opacity",
@@ -64,8 +65,7 @@ export interface ButtonProps
 
 const Button = React.forwardRef<React.ElementRef<typeof TouchableOpacity>, ButtonProps>(
     ({ className, variant, size, label, loading, children, style, ...props }, ref) => {
-        // Isolation fix: Rely on tailwind classes for colors or pass theme as prop
-        // Removing useColorScheme here to prevent context crashes during theme swap
+        const { colors } = useTheme();
 
         return (
             <TouchableOpacity
@@ -76,7 +76,7 @@ const Button = React.forwardRef<React.ElementRef<typeof TouchableOpacity>, Butto
                 {...props}
             >
                 {loading ? (
-                    <ActivityIndicator color="#E0E0E0" />
+                    <ActivityIndicator color={variant === 'destructive' ? '#FFFFFF' : colors.textPrimary} />
                 ) : children ? (
                     children
                 ) : (

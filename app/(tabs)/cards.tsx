@@ -10,29 +10,12 @@ import { AddSubscriptionModal } from '../../components/commitments/AddSubscripti
 import { Plus, Eye, EyeOff } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
-import { useColorScheme } from 'nativewind';
-import { Colors } from '../../utils/theme';
+import { useTheme } from '../../context/ThemeContext';
 import type { CreditCard, Commitment } from '../../types';
 
 export default function CardsScreen() {
-    const { isGhostMode, toggleGhostMode } = useAppStore();
-    const { colorScheme } = useColorScheme();
-    const isDark = colorScheme === 'dark';
-    const theme = isDark ? Colors.dark : Colors.light;
-
-    // In a real app, these would come from the store
-    const [cards, setCards] = useState<CreditCard[]>([
-        { id: '1', userId: 'user1', alias: 'Amex Platinum', color: 'card-silver', icon: 'amex', last4Digits: '1004', cutoffDay: 5, paymentDueDay: 20, limit: 150000, used: 45000 },
-        { id: '2', userId: 'user1', alias: 'Santander Infinite', color: 'card-black-metal', icon: 'mastercard', last4Digits: '9211', cutoffDay: 12, paymentDueDay: 28, limit: 80000, used: 12000 },
-        { id: '3', userId: 'user1', alias: 'Hey Banco Oro', color: 'card-gold', icon: 'visa', last4Digits: '4452', cutoffDay: 1, paymentDueDay: 15, limit: 35000, used: 28000 }
-    ]);
-
-    // Dummy commitments for detailed view integration
-    const [commitments, setCommitments] = useState<Commitment[]>([
-        { id: '1', name: 'MacBook Pro M3', type: 'debt', monthlyAmount: 4500, totalAmount: 54000, startDate: new Date('2023-11-01'), totalMonths: 12, active: true, cardId: '1' },
-        { id: '2', name: 'Netflix Premium', type: 'subscription', monthlyAmount: 299, startDate: new Date(), totalMonths: 999, active: true, cardId: '2' },
-        { id: '3', name: 'Xbox Series X', type: 'debt', monthlyAmount: 1100, totalAmount: 13200, startDate: new Date('2024-01-15'), totalMonths: 12, active: true, cardId: '1' },
-    ]);
+    const { isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment } = useAppStore();
+    const { colors, isDark } = useTheme();
 
     const [showAddModal, setShowAddModal] = useState(false);
     const [selectedCard, setSelectedCard] = useState<CreditCard | null>(null);
@@ -51,10 +34,9 @@ export default function CardsScreen() {
 
     const handleAddCard = (newCard: Partial<CreditCard>) => {
         if (newCard.id) {
-            setCards(prev => prev.map(c => c.id === newCard.id ? { ...c, ...newCard } as CreditCard : c));
+            updateCard({ ...newCard } as CreditCard);
         } else {
-            const id = Date.now().toString();
-            setCards(prev => [...prev, { ...newCard, id, userId: 'user1' } as CreditCard]);
+            addCard({ ...newCard, userId: 'user1' } as CreditCard);
         }
         setEditingCard(null);
     };
@@ -81,14 +63,14 @@ export default function CardsScreen() {
     };
 
     const handleSaveCommitment = (updated: Partial<Commitment>) => {
-        setCommitments(prev => prev.map(c => c.id === updated.id ? { ...c, ...updated } as Commitment : c));
+        updateCommitment(updated as Commitment);
         setEditingCommitment(null);
     };
 
     const insets = useSafeAreaInsets();
 
     return (
-        <View className="flex-1 bg-background">
+        <View style={{ backgroundColor: colors.background }} className="flex-1">
             {/* Standard LiquidGlass Header */}
             <View
                 style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
@@ -96,21 +78,21 @@ export default function CardsScreen() {
             >
                 <LiquidGlass
                     intensity={100}
-                    tint={"systemThinMaterialDark"}
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
-                    className="flex-row items-center px-8 h-[64px] gap-2"
+                    className="flex-row items-center px-8 h-[64px]"
                 >
                     <View className="flex-row items-center gap-2">
-                        <Text className="text-2xl font-extrabold text-primary tracking-tight">Tarjetas</Text>
-                        <View className="bg-surface px-2 py-0.5 rounded-full border border-border">
-                            <Text className="text-[10px] text-secondary font-bold uppercase tracking-widest leading-3">{cards.length}</Text>
+                        <Text style={{ color: colors.textPrimary }} className="text-2xl font-extrabold tracking-tight">Tarjetas</Text>
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="px-2 py-0.5 rounded-full border">
+                            <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest leading-3">{cards.length}</Text>
                         </View>
                     </View>
                 </LiquidGlass>
 
                 <LiquidGlass
                     intensity={100}
-                    tint="systemThinMaterialDark"
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
                     className="flex-row items-center gap-6 rounded-full px-6 h-[64px]"
                 >
@@ -118,13 +100,13 @@ export default function CardsScreen() {
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => toggleGhostMode()}
                     >
-                        {isGhostMode ? <EyeOff color={theme.textPrimary} size={20} /> : <Eye color={theme.textPrimary} size={20} />}
+                        {isGhostMode ? <EyeOff color={colors.textPrimary} size={20} /> : <Eye color={colors.textPrimary} size={20} />}
                     </TouchableOpacity>
                     <TouchableOpacity
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => setShowAddModal(true)}
                     >
-                        <Plus color={theme.textPrimary} size={20} />
+                        <Plus color={colors.textPrimary} size={20} />
                     </TouchableOpacity>
                 </LiquidGlass>
             </View>
@@ -151,11 +133,11 @@ export default function CardsScreen() {
                             <View className="mt-4 px-2">
                                 <View className="flex-row justify-between items-end mb-2">
                                     <View>
-                                        <Text className="text-secondary text-[10px] font-bold uppercase tracking-widest">Saldo Utilizado</Text>
-                                        <Text className="text-primary font-bold">{isGhostMode ? '••••' : formatCurrency(item.used || 0)}</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest">Saldo Utilizado</Text>
+                                        <Text style={{ color: colors.textPrimary }} className="font-bold">{isGhostMode ? '••••' : formatCurrency(item.used || 0)}</Text>
                                     </View>
                                     <View className="items-end">
-                                        <Text className="text-secondary text-[10px] font-bold uppercase tracking-widest">Disponible</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest">Disponible</Text>
                                         <Text className="text-emerald-400 font-bold">{isGhostMode ? '••••' : formatCurrency((item.limit || 0) - (item.used || 0))}</Text>
                                     </View>
                                 </View>
@@ -191,7 +173,7 @@ export default function CardsScreen() {
                 onClose={() => setShowDetailModal(false)}
                 card={selectedCard}
                 commitments={commitments.filter(c => c.cardId === selectedCard?.id)}
-                onDelete={(id) => setCards(prev => prev.filter(c => c.id !== id))}
+                onDelete={(id) => deleteCard(id)}
                 onEdit={handleEditCard}
                 onEditCommitment={handleEditCommitment}
                 onAddCommitment={(cardId) => {

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, TextInput, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, TextInput, StyleSheet, TouchableOpacity } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { Calculator, AlertCircle, TrendingUp, Calendar as CalendarIcon } from 'lucide-react-native';
 import Animated, { FadeInUp } from 'react-native-reanimated';
+import { useTheme } from '../../context/ThemeContext';
 
 interface SimulatorModalProps {
     isOpen: boolean;
@@ -14,6 +15,7 @@ interface SimulatorModalProps {
 }
 
 export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitted }: SimulatorModalProps) {
+    const { colors, isDark } = useTheme();
     const [amount, setAmount] = useState('');
     const [months, setMonths] = useState('12');
 
@@ -35,9 +37,12 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
     return (
         <Modal isOpen={isOpen} onClose={handleClose} title="Simulador Preventivo">
             <ScrollView className="space-y-6" showsVerticalScrollIndicator={false}>
-                <View className="bg-zinc-900/50 p-4 rounded-2xl border border-zinc-800 flex-row items-center mb-6">
+                <View
+                    style={{ backgroundColor: isDark ? 'rgba(39, 39, 42, 0.5)' : colors.surface, borderColor: colors.border }}
+                    className="p-4 rounded-2xl border flex-row items-center mb-6"
+                >
                     <AlertCircle size={20} color="#F59E0B" style={{ marginRight: 12 }} />
-                    <Text className="text-zinc-400 text-xs flex-1">
+                    <Text style={{ color: colors.textSecondary }} className="text-xs flex-1">
                         Calcula el impacto de un nuevo gasto en tu salud financiera antes de comprometerte.
                     </Text>
                 </View>
@@ -45,26 +50,35 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
                 {/* Inputs */}
                 <View className="space-y-4 mb-8">
                     <View className="space-y-2">
-                        <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest px-1">Monto Total</Text>
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest px-1">Monto Total</Text>
                         <Input
                             placeholder="0.00"
                             keyboardType="numeric"
                             value={amount}
                             onChangeText={setAmount}
-                            className="bg-[#1A1A1A] border-zinc-800 text-white h-14 text-lg"
+                            className="text-lg"
                         />
                     </View>
 
                     <View className="space-y-2">
-                        <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest px-1">Plazo (Meses)</Text>
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest px-1">Plazo (Meses)</Text>
                         <View className="flex-row space-x-2">
                             {['1', '3', '6', '12', '18', '24'].map((m) => (
                                 <TouchableOpacity
                                     key={m}
                                     onPress={() => setMonths(m)}
-                                    className={`flex-1 h-12 rounded-xl items-center justify-center border ${months === m ? 'bg-white border-white' : 'bg-zinc-900 border-zinc-800'}`}
+                                    style={{
+                                        backgroundColor: months === m ? colors.textPrimary : colors.surface,
+                                        borderColor: months === m ? colors.textPrimary : colors.border
+                                    }}
+                                    className="flex-1 h-12 rounded-xl items-center justify-center border"
                                 >
-                                    <Text className={`font-bold ${months === m ? 'text-black' : 'text-zinc-400'}`}>{m}</Text>
+                                    <Text
+                                        style={{ color: months === m ? colors.background : colors.textSecondary }}
+                                        className="font-bold"
+                                    >
+                                        {m}
+                                    </Text>
                                 </TouchableOpacity>
                             ))}
                         </View>
@@ -73,17 +87,17 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
 
                 {/* Analysis UI */}
                 {numAmount > 0 && (
-                    <Animated.View entering={FadeInUp} className="space-y-4">
-                        <View className="bg-[#1A1A1A] rounded-3xl p-6 border border-zinc-800">
-                            <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest mb-4">Análisis de Impacto</Text>
+                    <Animated.View entering={FadeInUp}>
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="rounded-3xl p-6 border">
+                            <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest mb-4">Análisis de Impacto</Text>
 
                             <View className="flex-row justify-between items-end mb-6">
                                 <View>
-                                    <Text className="text-zinc-500 text-xs mb-1">Costo Mensual</Text>
-                                    <Text className="text-3xl font-bold text-white">${monthlyImpact.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
+                                    <Text style={{ color: colors.textSecondary }} className="text-xs mb-1">Costo Mensual</Text>
+                                    <Text style={{ color: colors.textPrimary }} className="text-3xl font-bold">${monthlyImpact.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</Text>
                                 </View>
                                 <View className="items-end">
-                                    <Text className="text-zinc-500 text-xs mb-1">Nueva Carga</Text>
+                                    <Text style={{ color: colors.textSecondary }} className="text-xs mb-1">Nueva Carga</Text>
                                     <Text className={`text-xl font-bold ${isDangerous ? 'text-red-500' : 'text-emerald-500'}`}>
                                         {newPercentage.toFixed(1)}%
                                     </Text>
@@ -91,19 +105,25 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
                             </View>
 
                             {/* Progress Bar Comparison */}
-                            <View className="h-3 bg-zinc-800 rounded-full overflow-hidden flex-row">
-                                <View style={{ width: `${previousPercentage}%` }} className="h-full bg-zinc-600" />
+                            <View style={{ backgroundColor: isDark ? colors.border : '#E4E4E7' }} className="h-3 rounded-full overflow-hidden flex-row">
+                                <View style={{ width: `${previousPercentage}%`, backgroundColor: isDark ? '#52525B' : '#A1A1AA' }} className="h-full" />
                                 <View style={{ width: `${newPercentage - previousPercentage}%` }} className={`h-full ${isDangerous ? 'bg-red-500' : 'bg-blue-500'}`} />
                             </View>
                             <View className="flex-row justify-between mt-2">
-                                <Text className="text-[10px] text-zinc-500 uppercase font-bold">Estado Actual</Text>
-                                <Text className="text-[10px] text-zinc-500 uppercase font-bold">+ Impacto</Text>
+                                <Text style={{ color: colors.textMuted }} className="text-[10px] uppercase font-bold">Estado Actual</Text>
+                                <Text style={{ color: colors.textMuted }} className="text-[10px] uppercase font-bold">+ Impacto</Text>
                             </View>
                         </View>
 
-                        <View className={`p-4 rounded-2xl flex-row items-center ${isDangerous ? 'bg-red-500/10 border border-red-500/20' : 'bg-emerald-500/10 border border-emerald-500/20'}`}>
+                        <View
+                            style={{
+                                backgroundColor: isDangerous ? 'rgba(239, 68, 68, 0.1)' : 'rgba(16, 185, 129, 0.1)',
+                                borderColor: isDangerous ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)'
+                            }}
+                            className="p-4 rounded-2xl flex-row items-center mt-8" // Added mt-8 for more padding as requested
+                        >
                             <TrendingUp size={20} color={isDangerous ? '#EF4444' : '#10B981'} style={{ marginRight: 12 }} />
-                            <Text className={`text-xs flex-1 font-medium ${isDangerous ? 'text-red-400' : 'text-emerald-400'}`}>
+                            <Text className={`text-xs flex-1 font-medium ${isDangerous ? (isDark ? 'text-red-400' : 'text-red-600') : (isDark ? 'text-emerald-400' : 'text-emerald-600')}`}>
                                 {isDangerous
                                     ? 'Este gasto compromete seriamente tu liquidez. Se recomienda evitarlo por ahora.'
                                     : 'El impacto es manejable dentro de tu presupuesto actual.'}
@@ -120,7 +140,6 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
                         label="Registrar"
                         disabled={numAmount <= 0}
                         onPress={() => {
-                            // En una app real, esto pasaría los datos al modal de creación
                             handleClose();
                         }}
                     />
@@ -129,5 +148,3 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
         </Modal>
     );
 }
-
-import { TouchableOpacity } from 'react-native';

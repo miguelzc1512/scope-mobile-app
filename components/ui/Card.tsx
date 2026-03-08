@@ -2,20 +2,26 @@ import React from 'react';
 import { View, Text, ViewProps } from 'react-native';
 import { cn } from '../../utils/cn';
 
+import { useTheme } from '../../context/ThemeContext';
+
 interface CardProps extends ViewProps {
     className?: string;
 }
 
-const Card = React.forwardRef<View, CardProps>(({ className, ...props }, ref) => (
-    <View
-        ref={ref}
-        className={cn(
-            "rounded-2xl border border-border bg-surface shadow-sm",
-            className
-        )}
-        {...props}
-    />
-));
+const Card = React.forwardRef<View, CardProps>(({ className, style, ...props }, ref) => {
+    const { colors } = useTheme();
+    return (
+        <View
+            ref={ref}
+            style={[{ backgroundColor: colors.surface, borderColor: colors.border }, style]}
+            className={cn(
+                "rounded-2xl border shadow-sm",
+                className
+            )}
+            {...props}
+        />
+    );
+});
 Card.displayName = "Card";
 
 const CardHeader = React.forwardRef<View, CardProps>(({ className, ...props }, ref) => (

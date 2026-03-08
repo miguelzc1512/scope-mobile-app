@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, StyleSheet, Platform } from 'react-native';
+import { useTheme } from '../../context/ThemeContext';
 import { Modal } from '../ui/Modal';
 import { Repeat, Bell, ShieldCheck } from 'lucide-react-native';
 import type { Commitment, CreditCard } from '../../types';
@@ -13,6 +14,7 @@ interface AddSubscriptionModalProps {
 }
 
 export function AddSubscriptionModal({ isOpen, onClose, onSubmit, cards = [], initialData }: AddSubscriptionModalProps) {
+    const { colors, isDark } = useTheme();
     const [name, setName] = useState('');
     const [monthlyCost, setMonthlyCost] = useState('');
     const [selectedCardId, setSelectedCardId] = useState('');
@@ -77,45 +79,53 @@ export function AddSubscriptionModal({ isOpen, onClose, onSubmit, cards = [], in
             ) : null}
 
             {/* Header Aesthetic Icon */}
-            <View style={s.iconHeader}>
+            <View style={[s.iconHeader, { backgroundColor: isDark ? 'rgba(39, 39, 42, 0.5)' : colors.surface, borderColor: colors.border }]}>
                 <View style={[s.iconCircle, { backgroundColor: 'rgba(16, 185, 129, 0.1)' }]}>
                     <Repeat size={24} color="#10B981" />
                 </View>
-                <Text style={s.headerDesc}>Agrega servicios recurrentes como Netflix, Gym o suscripciones de Apps.</Text>
+                <Text style={[s.headerDesc, { color: colors.textSecondary }]}>Agrega servicios recurrentes como Netflix, Gym o suscripciones de Apps.</Text>
             </View>
 
             {/* Name */}
-            <Text style={s.label}>Nombre del Servicio</Text>
+            <Text style={[s.label, { color: colors.textSecondary }]}>Nombre del Servicio</Text>
             <TextInput
                 value={name}
                 onChangeText={setName}
                 placeholder="Ej. Netflix, Spotify, iCloud..."
-                placeholderTextColor="#666"
-                style={s.input}
+                placeholderTextColor={isDark ? "#666" : "#A1A1AA"}
+                style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
             />
 
-            <Text style={s.label}>Costo Mensual</Text>
+            <Text style={[s.label, { color: colors.textSecondary }]}>Costo Mensual</Text>
             <TextInput
                 value={monthlyCost}
                 onChangeText={setMonthlyCost}
                 placeholder="$0.00"
-                placeholderTextColor="#666"
+                placeholderTextColor={isDark ? "#666" : "#A1A1AA"}
                 keyboardType="decimal-pad"
-                style={s.input}
+                style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
             />
 
             {/* Card Selector */}
             {cards.length > 0 && (
                 <View style={{ marginBottom: 20 }}>
-                    <Text style={s.label}>Tarjeta de Pago</Text>
+                    <Text style={[s.label, { color: colors.textSecondary }]}>Tarjeta de Pago</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                         {cards.map(c => (
                             <TouchableOpacity
                                 key={c.id}
                                 onPress={() => setSelectedCardId(selectedCardId === c.id ? '' : c.id)}
-                                style={[s.pill, selectedCardId === c.id && s.pillActive]}
+                                style={[
+                                    s.pill,
+                                    { backgroundColor: colors.surface, borderColor: colors.border },
+                                    selectedCardId === c.id && { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary }
+                                ]}
                             >
-                                <Text style={[s.pillText, selectedCardId === c.id && s.pillTextActive]}>
+                                <Text style={[
+                                    s.pillText,
+                                    { color: colors.textSecondary },
+                                    selectedCardId === c.id && { color: colors.background }
+                                ]}>
                                     {c.alias}
                                 </Text>
                             </TouchableOpacity>
@@ -125,23 +135,27 @@ export function AddSubscriptionModal({ isOpen, onClose, onSubmit, cards = [], in
             )}
 
             {/* Premium Note */}
-            <View style={s.noteBox}>
+            <View style={[s.noteBox, { backgroundColor: isDark ? 'rgba(16, 185, 129, 0.05)' : 'rgba(16, 185, 129, 0.1)', borderColor: 'rgba(16, 185, 129, 0.2)' }]}>
                 <ShieldCheck size={16} color="#10B981" opacity={0.6} />
-                <Text style={s.noteText}>Las suscripciones se calculan automáticamente cada mes en tu presupuesto libre.</Text>
+                <Text style={[s.noteText, { color: isDark ? colors.textSecondary : '#10B981' }]}>Las suscripciones se calculan automáticamente cada mes en tu presupuesto libre.</Text>
             </View>
 
             {/* Actions */}
             <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
-                <TouchableOpacity onPress={handleClose} style={s.btnOutline}>
-                    <Text style={s.btnTextOutline}>Cancelar</Text>
+                <TouchableOpacity onPress={handleClose} style={[s.btnOutline, { borderColor: colors.border }]}>
+                    <Text style={[s.btnTextOutline, { color: colors.textSecondary }]}>Cancelar</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                     onPress={handleSubmit}
                     disabled={!name.trim() || loading}
-                    style={[s.btnPrimary, (!name.trim() || loading) && { opacity: 0.4 }]}
+                    style={[
+                        s.btnPrimary,
+                        { backgroundColor: colors.textPrimary },
+                        (!name.trim() || loading) && { opacity: 0.4 }
+                    ]}
                 >
-                    {loading ? <ActivityIndicator color="#000" /> : (
-                        <Text style={s.btnTextPrimary}>{initialData ? "Guardar Cambios" : "Guardar Suscripción"}</Text>
+                    {loading ? <ActivityIndicator color={colors.background} /> : (
+                        <Text style={[s.btnTextPrimary, { color: colors.background }]}>{initialData ? "Guardar Cambios" : "Guardar Suscripción"}</Text>
                     )}
                 </TouchableOpacity>
             </View>

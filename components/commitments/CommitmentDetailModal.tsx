@@ -1,11 +1,13 @@
 import * as React from 'react';
 import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'react-native';
+import { useTheme } from '../../context/ThemeContext';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { CreditCard as CardIcon, Calendar, Trash2, Pencil, CheckCircle2, AlertCircle } from 'lucide-react-native';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import type { Commitment, CreditCard } from '../../types';
+import { COLOR_DEFINITIONS } from '../cards/HolographicCard';
 
 interface CommitmentDetailModalProps {
     isOpen: boolean;
@@ -16,7 +18,17 @@ interface CommitmentDetailModalProps {
     onDelete: (id: string) => void;
 }
 
+const getContrastColor = (hexcolor: string) => {
+    if (!hexcolor || hexcolor === 'transparent') return '#FFFFFF';
+    const r = parseInt(hexcolor.slice(1, 3), 16);
+    const g = parseInt(hexcolor.slice(3, 5), 16);
+    const b = parseInt(hexcolor.slice(5, 7), 16);
+    const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+    return (yiq >= 128) ? '#000000' : '#FFFFFF';
+};
+
 export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdit, onDelete }: CommitmentDetailModalProps) {
+    const { colors, isDark } = useTheme();
     if (!commitment) return null;
 
     const start = new Date(commitment.startDate);
@@ -59,25 +71,25 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
 
                 {/* Header Info */}
                 <View className="items-center py-4">
-                    <View className="bg-zinc-900 w-16 h-16 rounded-3xl items-center justify-center mb-4 border border-zinc-800">
+                    <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="w-16 h-16 rounded-3xl items-center justify-center mb-4 border">
                         {commitment.type === 'subscription' ? (
-                            <Calendar size={32} color="#E0E0E0" />
+                            <Calendar size={32} color={colors.textPrimary} />
                         ) : (
-                            <CardIcon size={32} color="#E0E0E0" />
+                            <CardIcon size={32} color={colors.textPrimary} />
                         )}
                     </View>
-                    <Text className="text-2xl font-bold text-white text-center">{commitment.name}</Text>
-                    <Text className="text-zinc-500 font-medium uppercase tracking-widest text-xs mt-1">
+                    <Text style={{ color: colors.textPrimary }} className="text-2xl font-bold text-center">{commitment.name}</Text>
+                    <Text style={{ color: colors.textSecondary }} className="font-medium uppercase tracking-widest text-xs mt-1">
                         {commitment.type === 'subscription' ? 'Suscripción Mensual' : 'Meses sin Intereses'}
                     </Text>
                 </View>
 
                 {/* Amount Highlight */}
-                <View className="bg-[#1A1A1A] rounded-3xl p-6 border border-zinc-800">
+                <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="rounded-3xl p-6 border">
                     <View className="flex-row justify-between items-center mb-6">
                         <View>
-                            <Text className="text-zinc-500 text-xs font-bold uppercase tracking-widest mb-1">Pago Mensual</Text>
-                            <Text className="text-4xl font-bold text-white">
+                            <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest mb-1">Pago Mensual</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-4xl font-bold">
                                 ${commitment.monthlyAmount.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
                             </Text>
                         </View>
@@ -86,20 +98,20 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                                 <Text className="text-emerald-500 text-[10px] font-bold">ACTIVO</Text>
                             </View>
                         ) : (
-                            <View className="bg-zinc-800 px-3 py-1 rounded-full">
-                                <Text className="text-zinc-500 text-[10px] font-bold">PAUSADO</Text>
+                            <View style={{ backgroundColor: colors.surfaceHover }} className="px-3 py-1 rounded-full">
+                                <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold">PAUSADO</Text>
                             </View>
                         )}
                     </View>
 
                     {commitment.type === 'debt' && (
                         <>
-                            <View className="h-2 bg-zinc-800 rounded-full overflow-hidden mb-3">
-                                <View style={{ width: `${progress}%` }} className="h-full bg-white" />
+                            <View style={{ backgroundColor: colors.surfaceHover }} className="h-2 rounded-full overflow-hidden mb-3">
+                                <View style={{ width: `${progress}%`, backgroundColor: colors.textPrimary }} className="h-full" />
                             </View>
                             <View className="flex-row justify-between">
-                                <Text className="text-zinc-500 text-[10px] font-bold uppercase">Progreso: {Math.round(progress)}%</Text>
-                                <Text className="text-zinc-500 text-[10px] font-bold uppercase">Restan {remaining} meses</Text>
+                                <Text style={{ color: colors.textMuted }} className="text-[10px] font-bold uppercase">Progreso: {Math.round(progress)}%</Text>
+                                <Text style={{ color: colors.textMuted }} className="text-[10px] font-bold uppercase">Restan {remaining} meses</Text>
                             </View>
                         </>
                     )}
@@ -108,37 +120,42 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                 {/* Details Grid */}
                 <View className="flex-row flex-wrap">
                     <View className="w-1/2 p-2">
-                        <View className="bg-zinc-900/50 p-4 rounded-2xl border border-zinc-800">
-                            <Text className="text-zinc-500 text-[10px] font-bold uppercase mb-1">Iniciado</Text>
-                            <Text className="text-white text-sm font-bold">
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="p-4 rounded-2xl border">
+                            <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase mb-1">Iniciado</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-sm font-bold">
                                 {format(start, "dd MMM yyyy", { locale: es })}
                             </Text>
                         </View>
                     </View>
                     <View className="w-1/2 p-2">
-                        <View className="bg-zinc-900/50 p-4 rounded-2xl border border-zinc-800">
-                            <Text className="text-zinc-500 text-[10px] font-bold uppercase mb-1">Finaliza</Text>
-                            <Text className="text-white text-sm font-bold">
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="p-4 rounded-2xl border">
+                            <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase mb-1">Finaliza</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-sm font-bold">
                                 {commitment.type === 'subscription' ? '---' : format(endsDate, "dd MMM yyyy", { locale: es })}
                             </Text>
                         </View>
                     </View>
                     <View className="w-full p-2">
-                        <View className="bg-zinc-900/50 p-4 rounded-2xl border border-zinc-800 flex-row items-center justify-between">
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="p-4 rounded-2xl border flex-row items-center justify-between">
                             <View className="flex-1">
-                                <Text className="text-zinc-500 text-[10px] font-bold uppercase mb-1">Método de Pago</Text>
+                                <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase mb-1">Método de Pago</Text>
                                 <View className="flex-row items-center gap-2">
-                                    <View className="bg-zinc-800 p-1.5 rounded-lg">
-                                        <CardIcon size={14} color={card ? '#E0E0E0' : '#666'} />
+                                    <View
+                                        style={{
+                                            backgroundColor: card ? (COLOR_DEFINITIONS[card.color]?.colors[0] || colors.surfaceHover) : colors.surfaceHover
+                                        }}
+                                        className="p-1.5 rounded-lg"
+                                    >
+                                        <CardIcon size={14} color={card ? getContrastColor(COLOR_DEFINITIONS[card.color]?.colors[0] || "#FFFFFF") : colors.textMuted} />
                                     </View>
-                                    <Text className={`text-sm font-bold ${card ? 'text-white' : 'text-zinc-600'}`}>
+                                    <Text style={{ color: card ? colors.textPrimary : colors.textMuted }} className="text-sm font-bold">
                                         {card ? `${card.alias} •• ${card?.last4Digits}` : 'Sin tarjeta vinculada'}
                                     </Text>
                                 </View>
                             </View>
                             {card && (
-                                <View className="bg-white/5 px-2 py-1 rounded-md border border-white/10">
-                                    <Text className="text-[10px] text-zinc-400 font-black uppercase tracking-widest">{card.icon}</Text>
+                                <View style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }} className="px-2 py-1 rounded-md border">
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px] font-black uppercase tracking-widest">{card.icon}</Text>
                                 </View>
                             )}
                         </View>
@@ -165,12 +182,13 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                     </TouchableOpacity>
                     <Button
                         variant="secondary"
-                        className="flex-1 h-14 bg-[#2D2D2D]"
+                        style={{ backgroundColor: colors.surface }}
+                        className="flex-1 h-14"
                         label="Editar"
                         onPress={() => onEdit(commitment)}
                     >
-                        <Pencil size={20} color="#E0E0E0" style={{ marginRight: 8 }} />
-                        <Text className="text-[#E0E0E0] font-bold">Editar</Text>
+                        <Pencil size={20} color={colors.textPrimary} style={{ marginRight: 8 }} />
+                        <Text style={{ color: colors.textPrimary }} className="font-bold">Editar</Text>
                     </Button>
                 </View>
             </ScrollView>

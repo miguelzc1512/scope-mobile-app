@@ -11,8 +11,7 @@ import { Card, CardContent } from '../../components/ui/Card';
 import { Plus, Eye, EyeOff, AlertCircle, CheckCircle2, TrendingDown, TrendingUp } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
-import { useColorScheme } from 'nativewind';
-import { Colors } from '../../utils/theme';
+import { useTheme } from '../../context/ThemeContext';
 import type { Commitment } from '../../types';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 
@@ -41,10 +40,8 @@ const DUMMY_EVENTS = [
 export default function CalendarScreen() {
     const { isGhostMode, toggleGhostMode } = useAppStore();
     const insets = useSafeAreaInsets();
-    const { colorScheme } = useColorScheme();
-    const isDark = colorScheme === 'dark';
-    const theme = isDark ? Colors.dark : Colors.light;
-    const today = new Date().toISOString().split('T')[0];
+    const { colors, isDark } = useTheme();
+    const today = format(new Date(), 'yyyy-MM-dd');
     const [selectedDate, setSelectedDate] = useState(today);
     const [selectedCommitment, setSelectedCommitment] = useState<Commitment | null>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
@@ -69,9 +66,35 @@ export default function CalendarScreen() {
     const accumulatedBalance = 15000;
 
     const markedDates: any = {
-        [selectedDate]: { selected: true, selectedColor: '#E0E0E0', selectedTextColor: '#000' }
+        [selectedDate]: {
+            selected: true,
+            selectedColor: colors.textPrimary,
+            selectedTextColor: colors.background,
+            customStyles: {
+                text: { fontWeight: '900' }
+            }
+        },
     };
 
+    // Estilo para Hoy (más negritas, subrayado con padding)
+    const todayStyle = {
+        fontWeight: '900',
+        color: today === selectedDate ? colors.background : colors.textPrimary,
+        borderBottomWidth: 3,
+        borderBottomColor: today === selectedDate ? colors.background : colors.textPrimary,
+        paddingBottom: 2,
+    };
+
+    // Aplicar estilo de hoy
+    if (markedDates[today]) {
+        markedDates[today].customStyles.text = todayStyle;
+    } else {
+        markedDates[today] = {
+            customStyles: {
+                text: todayStyle
+            }
+        };
+    }
     const MOCK_HEAT_MAP: Record<string, 'high-expense' | 'income'> = {
         '2024-03-05': 'high-expense',
         '2024-03-12': 'high-expense',
@@ -81,15 +104,18 @@ export default function CalendarScreen() {
 
     Object.keys(MOCK_HEAT_MAP).forEach(date => {
         if (!markedDates[date]) markedDates[date] = {};
+        if (!markedDates[date].customStyles) markedDates[date].customStyles = {};
         const type = MOCK_HEAT_MAP[date];
         markedDates[date].customStyles = {
+            ...markedDates[date].customStyles,
             container: {
                 backgroundColor: type === 'income' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(244, 63, 94, 0.2)',
                 borderRadius: 8,
             },
             text: {
+                ...(markedDates[date].customStyles?.text || {}),
                 color: type === 'income' ? '#34d399' : '#fb7185',
-                fontWeight: 'bold',
+                fontWeight: '900',
             }
         };
     });
@@ -109,7 +135,7 @@ export default function CalendarScreen() {
     });
 
     return (
-        <View className="flex-1 bg-background">
+        <View style={{ backgroundColor: colors.background }} className="flex-1">
             {/* Standard LiquidGlass Header */}
             <View
                 style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
@@ -117,24 +143,24 @@ export default function CalendarScreen() {
             >
                 <LiquidGlass
                     intensity={100}
-                    tint={"systemThinMaterialDark"}
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
-                    className="flex-row items-center justify-center px-10 h-[64px]"
+                    className="flex-row items-center px-8 h-[64px]"
                 >
-                    <Text className="text-2xl font-extrabold text-primary tracking-tight">Calendario</Text>
+                    <Text style={{ color: colors.textPrimary }} className="text-2xl font-extrabold tracking-tight">Calendario</Text>
                 </LiquidGlass>
 
                 <LiquidGlass
                     intensity={100}
-                    tint={"systemThinMaterialDark"}
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
-                    className="flex-row items-center justify-center rounded-full px-4 h-[64px]"
+                    className="flex-row items-center gap-6 rounded-full px-6 h-[64px]"
                 >
                     <TouchableOpacity
-                        className="w-10 h-10 rounded-full bg-surface items-center justify-center"
+                        className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => toggleGhostMode()}
                     >
-                        {isGhostMode ? <EyeOff color={theme.textPrimary} size={20} /> : <Eye color={theme.textPrimary} size={20} />}
+                        {isGhostMode ? <EyeOff color={colors.textPrimary} size={20} /> : <Eye color={colors.textPrimary} size={20} />}
                     </TouchableOpacity>
                 </LiquidGlass>
             </View>
@@ -149,17 +175,16 @@ export default function CalendarScreen() {
                         theme={{
                             backgroundColor: 'transparent',
                             calendarBackground: 'transparent',
-                            textSectionTitleColor: theme.textSecondary,
-                            selectedDayBackgroundColor: theme.primary,
-                            selectedDayTextColor: theme.background,
-                            todayTextColor: theme.primary,
-                            dayTextColor: theme.textPrimary,
-                            textDisabledColor: theme.textMuted,
-                            dotColor: theme.primary,
-                            monthTextColor: theme.textPrimary,
+                            textSectionTitleColor: colors.textSecondary,
+                            selectedDayBackgroundColor: colors.textPrimary,
+                            selectedDayTextColor: colors.background,
+                            dayTextColor: colors.textPrimary,
+                            textDisabledColor: colors.textMuted,
+                            dotColor: colors.textPrimary,
+                            monthTextColor: colors.textPrimary,
                             textMonthFontWeight: 'bold',
                             textMonthFontSize: 18,
-                            arrowColor: theme.textSecondary,
+                            arrowColor: colors.textSecondary,
                         }}
                         onDayPress={day => setSelectedDate(day.dateString)}
                         markedDates={markedDates}
@@ -169,20 +194,20 @@ export default function CalendarScreen() {
 
                 {/* Day Summary */}
                 <View className="mb-6">
-                    <Text className="text-secondary text-[10px] font-bold uppercase tracking-widest mb-4">
+                    <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest mb-4">
                         {format(new Date(selectedDate), "EEEE d 'de' MMMM", { locale: es })}
                     </Text>
 
                     <View className="flex-row gap-4 mb-4">
-                        <View className="flex-1 bg-surface p-4 rounded-2xl border border-border">
-                            <Text className="text-secondary text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
-                            <Text className={`text-xl font-bold ${dailyBalance > 0 ? 'text-emerald-400' : dailyBalance < 0 ? 'text-rose-400' : 'text-secondary'}`}>
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="flex-1 p-4 rounded-2xl border">
+                            <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
+                            <Text style={{ color: dailyBalance > 0 ? '#10B981' : dailyBalance < 0 ? '#F43F5E' : colors.textPrimary }} className="text-xl font-bold">
                                 {isGhostMode ? '••••' : formatCurrency(dailyBalance)}
                             </Text>
                         </View>
-                        <View className="flex-1 bg-surface p-4 rounded-2xl border border-border">
-                            <Text className="text-secondary text-[8px] font-bold uppercase mb-1">Proyección</Text>
-                            <Text className="text-xl font-bold text-primary">
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="flex-1 p-4 rounded-2xl border">
+                            <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[8px] font-bold uppercase mb-1">Proyección</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
                                 {isGhostMode ? '••••' : formatCurrency(accumulatedBalance + dailyBalance)}
                             </Text>
                         </View>
@@ -205,8 +230,8 @@ export default function CalendarScreen() {
                     </View>
 
                     {[...dayIncomes, ...dayDebts].length === 0 && (
-                        <View className="bg-[#1A1A1A]/50 py-10 rounded-2xl items-center border border-dashed border-[#333333]">
-                            <Text className="text-gray-600 font-medium">No hay eventos para este día</Text>
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderStyle: 'dashed' }} className="py-10 rounded-2xl items-center border">
+                            <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="font-medium">No hay eventos para este día</Text>
                         </View>
                     )}
                 </View>

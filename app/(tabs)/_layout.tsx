@@ -1,20 +1,23 @@
 import { NativeTabs } from 'expo-router/unstable-native-tabs';
+import { useTheme } from '../../context/ThemeContext';
 
 export default function TabLayout() {
+    const { colors, isDark } = useTheme();
+
     return (
         <NativeTabs
-            tintColor="#E0E0E0" // silver.light
+            tintColor={colors.textPrimary}
             backgroundColor="transparent"
             iconColor={{
-                default: '#666666',
-                selected: '#E0E0E0',
+                default: colors.textMuted,
+                selected: colors.textPrimary,
             }}
             labelStyle={{
                 default: {
-                    color: '#666666',
+                    color: colors.textMuted,
                 },
                 selected: {
-                    color: '#E0E0E0',
+                    color: colors.textPrimary,
                 },
             }}
         >
@@ -61,3 +64,4 @@ export default function TabLayout() {
         </NativeTabs>
     );
 }
+

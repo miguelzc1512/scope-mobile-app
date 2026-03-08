@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { Calendar } from 'react-native-calendars';
+import { useTheme } from '../../context/ThemeContext';
 
 interface Participant {
     id: string;
@@ -34,6 +35,7 @@ interface AddExpenseModalProps {
 type SplitMethod = 'Iguales' | 'Exactas' | 'Porcentajes';
 
 export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSave }: AddExpenseModalProps) {
+    const { colors, isDark } = useTheme();
     const [title, setTitle] = React.useState('');
     const [amount, setAmount] = React.useState('');
     const [splitMethod, setSplitMethod] = React.useState<SplitMethod>('Iguales');
@@ -160,14 +162,14 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
             <View style={{ height: 32 }} />
 
             {/* DESCRIPTION */}
-            <View style={s.inputRow}>
-                <View style={s.iconBox}>
-                    <FileText color="#71717A" size={18} />
+            <View style={[s.inputRow, { borderBottomColor: isDark ? '#3F3F46' : '#E4E4E7' }]}>
+                <View style={[s.iconBox, { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#3F3F46' : '#E4E4E7' }]}>
+                    <FileText color={isDark ? "#71717A" : "#A1A1AA"} size={18} />
                 </View>
                 <TextInput
-                    style={s.inputText}
+                    style={[s.inputText, { color: isDark ? '#E0E0E0' : '#18181B' }]}
                     placeholder="Introduce una descripción"
-                    placeholderTextColor="#3F3F46"
+                    placeholderTextColor={isDark ? "#3F3F46" : "#A1A1AA"}
                     value={title}
                     onChangeText={setTitle}
                     returnKeyType="next"
@@ -175,14 +177,14 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
             </View>
 
             {/* AMOUNT */}
-            <View style={[s.inputRow, { marginBottom: 28 }]}>
-                <View style={[s.iconBox, { backgroundColor: 'white' }]}>
-                    <DollarSign color="#0A0A0A" size={18} />
+            <View style={[s.inputRow, { marginBottom: 28, borderBottomColor: isDark ? '#3F3F46' : '#E4E4E7' }]}>
+                <View style={[s.iconBox, { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#3F3F46' : '#E4E4E7' }]}>
+                    <DollarSign color={isDark ? "#71717A" : "#A1A1AA"} size={18} />
                 </View>
                 <TextInput
-                    style={[s.inputText, s.amountText]}
+                    style={[s.inputText, s.amountText, { color: isDark ? '#E0E0E0' : '#18181B' }]}
                     placeholder="0.00"
-                    placeholderTextColor="#27272A"
+                    placeholderTextColor={isDark ? "#27272A" : "#E4E4E7"}
                     keyboardType="decimal-pad"
                     value={amount}
                     onChangeText={setAmount}
@@ -190,7 +192,7 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
             </View>
 
             {/* DIVIDER */}
-            <View style={s.divider} />
+            <View style={[s.divider, { backgroundColor: isDark ? '#3F3F46' : '#F4F4F5' }]} />
 
             {/* DATE */}
             <Pressable
@@ -198,15 +200,15 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                 style={({ pressed }) => [s.dateRow, pressed && { opacity: 0.7 }]}
             >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                    <CalendarDays color="#52525B" size={13} />
+                    <CalendarDays color={isDark ? "#52525B" : "#A1A1AA"} size={13} />
                     <Text style={s.dateText}>  El día  </Text>
-                    <Text style={s.dateValue}>{formattedExpenseDate}</Text>
+                    <Text style={[s.dateValue, { color: isDark ? '#E0E0E0' : '#18181B' }]}>{formattedExpenseDate}</Text>
                 </View>
             </Pressable>
 
             {/* INLINE CALENDAR PICKER */}
             {showCalendar && (
-                <View style={s.calendarWrapper}>
+                <View style={[s.calendarWrapper, { backgroundColor: isDark ? '#1A1A1A' : '#FFFFFF', borderColor: isDark ? '#27272A' : '#E4E4E7' }]}>
                     <Calendar
                         current={expenseDate}
                         onDayPress={(day: any) => {
@@ -214,19 +216,19 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                             setShowCalendar(false);
                         }}
                         markedDates={{
-                            [expenseDate]: { selected: true, selectedColor: '#FFFFFF', selectedTextColor: '#000000' }
+                            [expenseDate]: { selected: true, selectedColor: isDark ? '#FFFFFF' : '#000000', selectedTextColor: isDark ? '#000000' : '#FFFFFF' }
                         }}
                         theme={{
-                            backgroundColor: '#1A1A1A',
-                            calendarBackground: '#1A1A1A',
+                            backgroundColor: isDark ? '#1A1A1A' : '#FFFFFF',
+                            calendarBackground: isDark ? '#1A1A1A' : '#FFFFFF',
                             textSectionTitleColor: '#71717A',
-                            selectedDayBackgroundColor: '#FFFFFF',
-                            selectedDayTextColor: '#000000',
-                            todayTextColor: '#FFFFFF',
-                            dayTextColor: '#E0E0E0',
-                            textDisabledColor: '#3F3F46',
-                            arrowColor: '#FFFFFF',
-                            monthTextColor: '#FFFFFF',
+                            selectedDayBackgroundColor: isDark ? '#FFFFFF' : '#000000',
+                            selectedDayTextColor: isDark ? '#000000' : '#FFFFFF',
+                            todayTextColor: isDark ? '#FFFFFF' : '#000000',
+                            dayTextColor: isDark ? '#E0E0E0' : '#27272A',
+                            textDisabledColor: isDark ? '#3F3F46' : '#D4D4D8',
+                            arrowColor: isDark ? '#FFFFFF' : '#000000',
+                            monthTextColor: isDark ? '#FFFFFF' : '#000000',
                             textMonthFontWeight: 'bold',
                         }}
                     />
@@ -240,16 +242,24 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                 <Text style={s.sentenceText}>Pagado por </Text>
                 <Pressable
                     onPress={() => { setShowPayerPicker(v => !v); setShowMemberPicker(false); }}
-                    style={({ pressed }) => [s.sentenceBtn, pressed && { opacity: 0.7 }]}
+                    style={({ pressed }) => [
+                        s.sentenceBtn,
+                        { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#3F3F46' : '#E4E4E7' },
+                        pressed && { opacity: 0.7 }
+                    ]}
                 >
-                    <Text style={s.sentenceBtnText}>{payer?.name === 'Tú' ? 'ti' : payer?.name}</Text>
+                    <Text style={[s.sentenceBtnText, { color: isDark ? '#E0E0E0' : '#18181B' }]}>{payer?.name === 'Tú' ? 'ti' : payer?.name}</Text>
                 </Pressable>
                 <Text style={s.sentenceText}> entre </Text>
                 <Pressable
                     onPress={() => { setShowMemberPicker(v => !v); setShowPayerPicker(false); }}
-                    style={({ pressed }) => [s.sentenceBtn, pressed && { opacity: 0.7 }]}
+                    style={({ pressed }) => [
+                        s.sentenceBtn,
+                        { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#3F3F46' : '#E4E4E7' },
+                        pressed && { opacity: 0.7 }
+                    ]}
                 >
-                    <Text style={s.sentenceBtnText}>{allIncluded ? 'todos' : `${includedCount} personas`}</Text>
+                    <Text style={[s.sentenceBtnText, { color: isDark ? '#E0E0E0' : '#18181B' }]}>{allIncluded ? 'todos' : `${includedCount} personas`}</Text>
                 </Pressable>
             </View>
 
@@ -262,21 +272,29 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                         contentContainerStyle={s.memberChipsScroll}
                         style={{ minHeight: 60, width: '100%', paddingBottom: 10 }}
                     >
-                        {members.map(m => (
-                            <TouchableOpacity
-                                key={m.id}
-                                onPress={() => { setPaidById(m.id); setShowPayerPicker(false); }}
-                                activeOpacity={0.7}
-                                style={[
-                                    s.memberChip,
-                                    paidById === m.id && s.memberChipOn,
-                                ]}
-                            >
-                                <Text style={[s.memberChipText, paidById === m.id && s.memberChipTextOn]}>
-                                    {m.name === 'Tú' ? 'Tú' : m.name}
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
+                        {members.map(m => {
+                            const isActive = paidById === m.id;
+                            return (
+                                <TouchableOpacity
+                                    key={m.id}
+                                    onPress={() => { setPaidById(m.id); setShowPayerPicker(false); }}
+                                    activeOpacity={0.7}
+                                    style={[
+                                        s.memberChip,
+                                        { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#3F3F46' : '#E4E4E7' },
+                                        isActive && (isDark ? { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' } : { backgroundColor: '#000000', borderColor: '#000000' }),
+                                    ]}
+                                >
+                                    <Text style={[
+                                        s.memberChipText,
+                                        { color: isDark ? '#A1A1AA' : '#71717A' },
+                                        isActive && (isDark ? { color: '#000000', fontWeight: '800' } : { color: '#FFFFFF', fontWeight: '800' })
+                                    ]}>
+                                        {m.name === 'Tú' ? 'Tú' : m.name}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
                     </ScrollView>
                 </View>
             )}
@@ -290,21 +308,29 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                     contentContainerStyle={s.memberChipsScroll}
                     style={{ minHeight: 60, width: '100%', paddingBottom: 10 }}
                 >
-                    {participants.map(p => (
-                        <TouchableOpacity
-                            key={p.id}
-                            onPress={() => toggle(p.id)}
-                            activeOpacity={0.7}
-                            style={[
-                                s.memberChip,
-                                p.included && s.memberChipOn,
-                            ]}
-                        >
-                            <Text style={[s.memberChipText, p.included && s.memberChipTextOn]}>
-                                {p.name}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
+                    {participants.map(p => {
+                        const isActive = p.included;
+                        return (
+                            <TouchableOpacity
+                                key={p.id}
+                                onPress={() => toggle(p.id)}
+                                activeOpacity={0.7}
+                                style={[
+                                    s.memberChip,
+                                    { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#3F3F46' : '#E4E4E7' },
+                                    isActive && (isDark ? { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' } : { backgroundColor: '#000000', borderColor: '#000000' }),
+                                ]}
+                            >
+                                <Text style={[
+                                    s.memberChipText,
+                                    { color: isDark ? '#A1A1AA' : '#71717A' },
+                                    isActive && (isDark ? { color: '#000000', fontWeight: '800' } : { color: '#FFFFFF', fontWeight: '800' })
+                                ]}>
+                                    {p.name}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
                 </ScrollView>
             </View>
 
@@ -318,7 +344,10 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                         onPress={() => setSplitMethod(m)}
                         style={({ pressed }) => [s.tab, splitMethod === m && s.tabActive, pressed && { opacity: 0.8 }]}
                     >
-                        <Text style={[s.tabText, splitMethod === m && s.tabTextActive]}>
+                        <Text style={[
+                            s.tabText,
+                            splitMethod === m && (isDark ? { color: '#FFFFFF', fontWeight: '900' } : { color: '#000000', fontWeight: '900' })
+                        ]}>
                             {m === 'Iguales' ? 'Iguales (=)' : m === 'Exactas' ? 'Exactas ($)' : 'Porcentajes (%)'}
                         </Text>
                     </Pressable>
@@ -333,26 +362,28 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
 
             {/* PARTICIPANTS LIST */}
             {participants.map(p => (
-                <View key={p.id} style={s.partRow}>
-                    <Pressable
-                        onPress={() => toggle(p.id)}
-                        style={({ pressed }) => [s.checkbox, p.included ? s.checkboxOn : s.checkboxOff, pressed && { opacity: 0.8 }]}
-                    >
-                        {p.included && <Check color="black" size={13} />}
-                    </Pressable>
-
-                    <View style={s.partAvatar}>
-                        <Text style={[s.partInitial, !p.included && { color: '#3F3F46' }]}>{p.initials}</Text>
+                <View key={p.id} style={[s.partRow, { borderBottomColor: isDark ? '#3F3F46' : '#D4D4D8' }]}>
+                    <View style={[
+                        s.partAvatar,
+                        { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5' },
+                        p.included && (isDark ? { borderColor: '#FFFFFF' } : { borderColor: '#000000' }),
+                        !p.included && { borderColor: isDark ? '#3F3F46' : '#E4E4E7' }
+                    ]}>
+                        <Text style={[
+                            s.partInitial,
+                            p.included && (isDark ? { color: '#FFFFFF' } : { color: '#000000' }),
+                            !p.included && { color: isDark ? '#3F3F46' : '#A1A1AA' }
+                        ]}>{p.initials}</Text>
                     </View>
 
-                    <Text style={[s.partName, !p.included && s.partNameOff]}>{p.name}</Text>
+                    <Text style={[s.partName, { color: isDark ? '#E0E0E0' : '#18181B' }, !p.included && { color: isDark ? '#4B5563' : '#A1A1AA', textDecorationLine: 'line-through' }]}>{p.name}</Text>
 
                     <View style={s.partRight}>
                         {splitMethod === 'Exactas' && p.included && (
                             <TextInput
-                                style={s.partInput}
+                                style={[s.partInput, { borderBottomColor: isDark ? '#3F3F46' : '#E4E4E7' }]}
                                 placeholder="0.00"
-                                placeholderTextColor="#3F3F46"
+                                placeholderTextColor={isDark ? "#3F3F46" : "#A1A1AA"}
                                 keyboardType="decimal-pad"
                                 value={p.exactAmount}
                                 onChangeText={v => changeField(p.id, 'exactAmount', v)}
@@ -361,9 +392,9 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                         {splitMethod === 'Porcentajes' && p.included && (
                             <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 10 }}>
                                 <TextInput
-                                    style={[s.partInput, { color: '#60A5FA', width: 40 }]}
+                                    style={[s.partInput, { color: '#60A5FA', width: 40, borderBottomColor: isDark ? '#3F3F46' : '#E4E4E7' }]}
                                     placeholder="0"
-                                    placeholderTextColor="#3F3F46"
+                                    placeholderTextColor={isDark ? "#3F3F46" : "#A1A1AA"}
                                     keyboardType="numeric"
                                     value={p.percentage}
                                     onChangeText={v => changeField(p.id, 'percentage', v)}
@@ -371,7 +402,7 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                                 <Text style={{ color: '#71717A', fontWeight: '700', fontSize: 12 }}>%</Text>
                             </View>
                         )}
-                        <Text style={[s.partAmount, !p.included && { color: '#27272A' }]}>
+                        <Text style={[s.partAmount, { color: isDark ? '#9CA3AF' : '#71717A' }, !p.included && { color: isDark ? '#27272A' : '#E4E4E7' }]}>
                             {formatCurrency(calculatedSplits[p.id] ?? 0)}
                         </Text>
                     </View>
@@ -382,19 +413,19 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
 
             {/* MSI */}
             <Pressable onPress={() => setIsMSI(v => !v)} style={({ pressed }) => [{ marginTop: 0 }, pressed && { opacity: 0.9 }]}>
-                <View style={[s.msiCard, { backgroundColor: '#121212', borderWidth: 1, borderColor: '#27272A' }]}>
+                <View style={[s.msiCard, { backgroundColor: isDark ? '#121212' : '#F9FAFB', borderWidth: 1, borderColor: isDark ? '#27272A' : '#E4E4E7' }]}>
                     <View style={s.msiRow}>
-                        <View style={[s.msiIcon, isMSI && s.msiIconOn]}>
-                            <Percent color={isMSI ? '#000' : '#52525B'} size={16} />
+                        <View style={[s.msiIcon, isMSI ? { backgroundColor: '#10B981' } : { backgroundColor: isDark ? '#1A1A1A' : '#E4E4E7' }]}>
+                            <Percent color={isMSI ? '#000' : (isDark ? '#52525B' : '#71717A')} size={16} />
                         </View>
                         <View style={{ flex: 1 }}>
-                            <Text style={s.msiTitle}>Pagar a meses (MSI)</Text>
+                            <Text style={[s.msiTitle, { color: isDark ? '#E0E0E0' : '#18181B' }]}>Pagar a meses (MSI)</Text>
                             <Text style={s.msiSub}>Divide el pago en plan de mensualidades</Text>
                         </View>
                         <Switch
                             value={isMSI}
                             onValueChange={setIsMSI}
-                            trackColor={{ false: '#27272A', true: '#10B981' }}
+                            trackColor={{ false: isDark ? '#27272A' : '#E4E4E7', true: '#10B981' }}
                             thumbColor="white"
                         />
                     </View>
@@ -402,7 +433,7 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
             </Pressable>
 
             {isMSI && (
-                <View style={s.msiExpanded}>
+                <View style={[s.msiExpanded, { backgroundColor: isDark ? 'rgba(16,185,129,0.06)' : 'rgba(16,185,129,0.03)', borderColor: isDark ? 'rgba(16,185,129,0.25)' : 'rgba(16,185,129,0.15)' }]}>
                     <Pressable onPress={() => monthsRef.current?.focus()} style={s.msiFieldRow}>
                         <Text style={s.msiFieldLabel}>Meses</Text>
                         <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
@@ -413,12 +444,12 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                                 onChangeText={setTotalMonths}
                                 keyboardType="numeric"
                                 placeholder="3"
-                                placeholderTextColor="#3F3F46"
+                                placeholderTextColor={isDark ? "#3F3F46" : "#A1A1AA"}
                             />
                             <Text style={s.msiFieldUnit}>meses</Text>
                         </View>
                     </Pressable>
-                    <Pressable onPress={() => dayRef.current?.focus()} style={[s.msiFieldRow, s.msiFieldRowBorder]}>
+                    <Pressable onPress={() => dayRef.current?.focus()} style={[s.msiFieldRow, { borderTopWidth: 1, borderTopColor: isDark ? 'rgba(16,185,129,0.15)' : 'rgba(16,185,129,0.08)' }]}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                             <CalendarDays color="#10B981" size={14} />
                             <Text style={s.msiFieldLabel}>Día de pago</Text>
@@ -432,7 +463,7 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                                 onChangeText={setPaymentDay}
                                 keyboardType="numeric"
                                 placeholder="15"
-                                placeholderTextColor="#3F3F46"
+                                placeholderTextColor={isDark ? "#3F3F46" : "#A1A1AA"}
                             />
                         </View>
                     </Pressable>
@@ -457,9 +488,13 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                         }
                     }}
                     disabled={!canSave}
-                    style={[s.saveBtn, !canSave && s.saveBtnDisabled]}
+                    style={[
+                        s.saveBtn,
+                        { backgroundColor: isDark ? '#FFFFFF' : '#000000', shadowColor: isDark ? '#FFFFFF' : '#000000' },
+                        !canSave && { backgroundColor: isDark ? '#27272A' : '#E4E4E7', shadowOpacity: 0 }
+                    ]}
                 >
-                    <Text style={[s.saveBtnText, !canSave && { color: '#6B7280' }]}>
+                    <Text style={[s.saveBtnText, { color: isDark ? '#000000' : '#FFFFFF' }, !canSave && { color: '#6B7280' }]}>
                         {expenseToEdit ? "Guardar Cambios" : "Añadir"}
                     </Text>
                 </Pressable>

@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View, Text, ScrollView, Pressable, TouchableOpacity, Image, Platform, StyleSheet, Alert, Share, Animated as RNAnimated } from 'react-native';
+import { View, Text, ScrollView, Pressable, TouchableOpacity, Image, Platform, StyleSheet, Alert, Share } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
@@ -17,6 +17,8 @@ import {
     Share2,
     Edit3,
     Bell,
+    ChevronRight,
+    ChevronDown,
 } from 'lucide-react-native';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 import { Modal } from '../../components/ui/Modal';
@@ -26,6 +28,7 @@ import { ExpenseDetailModal } from '../../components/hub/ExpenseDetailModal';
 import { SettlePaymentModal } from '../../components/hub/SettlePaymentModal';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
+import { useTheme } from '../../context/ThemeContext';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 
 // --- Utility: Intelligent Contrast ---
@@ -93,10 +96,12 @@ export default function GroupDetailScreen() {
     const { id, name: paramName, type: paramType, avatar: paramAvatar } = useLocalSearchParams();
     const router = useRouter();
     const insets = useSafeAreaInsets();
+    const { colors, isDark } = useTheme();
     const { isGhostMode } = useAppStore();
     const [members, setMembers] = React.useState(MOCK_MEMBER_DATA);
     const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
     const [isInviteModalOpen, setIsInviteModalOpen] = React.useState(false);
+    const [isBalanceExpanded, setIsBalanceExpanded] = React.useState(false);
     const [selectedExpense, setSelectedExpense] = React.useState<any | null>(null);
     const [expenseToEdit, setExpenseToEdit] = React.useState<any | null>(null);
     const [idEditModalOpen, setIsEditModalOpen] = React.useState(false);
@@ -244,119 +249,14 @@ export default function GroupDetailScreen() {
         );
     };
 
-    const renderLeftActions = (_member: typeof MOCK_MEMBER_DATA[0], _progress: RNAnimated.AnimatedInterpolation<number>, dragX: RNAnimated.AnimatedInterpolation<number>) => {
-        // --- POLISHED MULTI-BLOB SLIME ---
-
-        // 1. ANCHOR BLOB: Stays at edge, shrinks down
-        const anchorScale = dragX.interpolate({
-            inputRange: [0, 100],
-            outputRange: [1, 0.5],
-            extrapolate: 'clamp',
-        });
-
-        // 2. NECK: Stretches out
-        const neckTranslateX = dragX.interpolate({
-            inputRange: [0, 120],
-            outputRange: [15, 55],
-            extrapolate: 'clamp',
-        });
-        const neckScaleX = dragX.interpolate({
-            inputRange: [0, 120],
-            outputRange: [0.2, 4.5],
-            extrapolate: 'clamp',
-        });
-        const neckScaleY = dragX.interpolate({
-            inputRange: [0, 120],
-            outputRange: [0.8, 0.2], // Much thinner for slime look
-            extrapolate: 'clamp',
-        });
-
-        // 3. HEAD BLOB: Carries the Bell
-        const headTranslateX = dragX.interpolate({
-            inputRange: [0, 120],
-            outputRange: [5, 110],
-            extrapolate: 'clamp',
-        });
-        const headScale = dragX.interpolate({
-            inputRange: [0, 40, 120],
-            outputRange: [0.6, 1.1, 1.2],
-            extrapolate: 'clamp',
-        });
-
-        const globalOpacity = dragX.interpolate({
-            inputRange: [0, 15],
-            outputRange: [0, 1],
-            extrapolate: 'clamp',
-        });
-
-        const textOpacity = dragX.interpolate({
-            inputRange: [0, 70, 100],
-            outputRange: [0, 0, 1],
-            extrapolate: 'clamp',
-        });
-
+    const renderLeftActions = (member: typeof MOCK_MEMBER_DATA[0]) => {
         return (
-            <View style={[s.reminderActionOuter, { overflow: 'visible' }]}>
-                <View style={{ width: 180, height: 100, justifyContent: 'center', alignItems: 'flex-start' }}>
-                    <RNAnimated.View style={{ opacity: globalOpacity }}>
-
-                        {/* SLIME NECK */}
-                        <RNAnimated.View
-                            style={[
-                                s.blob,
-                                {
-                                    backgroundColor: '#F59E0B',
-                                    height: 36,
-                                    transform: [
-                                        { translateX: neckTranslateX },
-                                        { scaleX: neckScaleX },
-                                        { scaleY: neckScaleY }
-                                    ],
-                                    opacity: 0.9,
-                                    left: -25
-                                }
-                            ]}
-                        />
-
-                        {/* ANCHOR BLOB */}
-                        <RNAnimated.View
-                            style={[
-                                s.blob,
-                                {
-                                    backgroundColor: '#F59E0B',
-                                    transform: [{ scale: anchorScale }],
-                                    left: -25
-                                }
-                            ]}
-                        />
-
-                        {/* HEAD BLOB */}
-                        <RNAnimated.View
-                            style={[
-                                s.blob,
-                                s.blobShadow,
-                                {
-                                    backgroundColor: '#F59E0B',
-                                    width: 56,
-                                    height: 56,
-                                    borderRadius: 28,
-                                    left: -25,
-                                    transform: [
-                                        { translateX: headTranslateX },
-                                        { scale: headScale }
-                                    ]
-                                }
-                            ]}
-                        >
-                            <Bell color="#FFFFFF" size={26} fill="white" />
-
-                            <RNAnimated.Text style={[s.reminderTextBadge, { opacity: textOpacity }]}>
-                                RECORDAR
-                            </RNAnimated.Text>
-                        </RNAnimated.View>
-                    </RNAnimated.View>
-                </View>
-            </View>
+            <TouchableOpacity
+                style={s.reminderActionContainer}
+                onPress={() => handleSwipeOpen('left', member)}
+            >
+                <Bell color="#FFFFFF" size={20} fill="white" />
+            </TouchableOpacity>
         );
     };
 
@@ -437,7 +337,7 @@ export default function GroupDetailScreen() {
     const subtextColor = React.useMemo(() => getContrastColor(groupAvatar, 'rgba(0,0,0,0.5)', 'rgba(255,255,255,0.5)'), [groupAvatar]);
 
     return (
-        <View className="flex-1 bg-black">
+        <View style={{ flex: 1, backgroundColor: colors.background }}>
             {/* Immersive Background Image or Color */}
             <View style={[StyleSheet.absoluteFill, groupAvatar.startsWith('#') && { backgroundColor: groupAvatar }]}>
                 {!groupAvatar.startsWith('#') && (
@@ -462,14 +362,14 @@ export default function GroupDetailScreen() {
 
             {/* Liquid Glass Header Section */}
             <View
-                className="absolute top-0 left-0 right-0 z-50 px-6"
-                style={{ paddingTop: insets.top + 12 }}
+                className="absolute top-0 left-0 right-0 z-50 px-4"
+                style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
                 pointerEvents="box-none"
             >
                 <LiquidGlass
-                    intensity={65}
+                    intensity={90}
                     tint={isDarkTheme ? 'dark' : 'light'}
-                    className="flex-row items-center justify-between px-4 py-3 rounded-[32px] border border-white/10"
+                    className="flex-row items-center justify-between px-6 h-[64px] rounded-[32px] bg-white/10"
                 >
                     <View className="flex-row items-center flex-1">
                         <Pressable
@@ -484,7 +384,7 @@ export default function GroupDetailScreen() {
                         </Pressable>
 
                         <View className="w-10 h-10 rounded-2xl items-center justify-center mr-3 border" style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', borderColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }}>
-                            <Plane color={subtextColor} size={18} />
+                            <Plane color={textColor} size={18} />
                         </View>
 
                         <View className="flex-1">
@@ -522,13 +422,14 @@ export default function GroupDetailScreen() {
                 {/* Miembros del grupo Section */}
                 <View className="mb-10">
                     <View className="flex-row justify-between items-center mb-5 px-1">
-                        <Text className="text-zinc-500 text-[10px] font-black uppercase tracking-[2.5px]">Miembros</Text>
+                        <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Miembros</Text>
                         <Pressable
                             onPress={() => setIsInviteModalOpen(true)}
-                            className="flex-row items-center bg-zinc-900 px-4 py-2 rounded-2xl border border-zinc-800 active:opacity-70"
+                            style={{ backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }}
+                            className="flex-row items-center px-4 py-2 rounded-2xl border active:opacity-70"
                         >
-                            <Plus color="#E0E0E0" size={12} className="mr-1.5" />
-                            <Text className="text-white text-[9px] font-black uppercase tracking-widest">Añadir</Text>
+                            <Plus color={isDark ? "#E0E0E0" : "#18181B"} size={12} className="mr-1.5" />
+                            <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-[9px] font-black uppercase tracking-widest">Añadir</Text>
                         </Pressable>
                     </View>
 
@@ -542,19 +443,19 @@ export default function GroupDetailScreen() {
                                     ref={(ref: any) => { swipeableRefs.current[member.id] = ref; }}
                                     key={member.id}
                                     renderRightActions={() => renderRightActions(member)}
-                                    renderLeftActions={owesYou ? (progress, dragX) => renderLeftActions(member, progress, dragX) : undefined}
+                                    renderLeftActions={owesYou ? () => renderLeftActions(member) : undefined}
                                     friction={owesYou ? 3 : 2}
                                     leftThreshold={80}
                                     onSwipeableOpen={(direction) => handleSwipeOpen(direction, member)}
                                     containerStyle={{ marginBottom: 16, overflow: 'visible', zIndex: 10 }}
                                 >
-                                    <View className={`border rounded-[28px] flex-row items-center px-5 py-5 shadow-sm ${isDarkTheme ? 'bg-[#0A0A0A] border-zinc-800/80' : 'bg-white border-zinc-200'}`}>
-                                        <View className={`w-12 h-12 rounded-full items-center justify-center mr-4 border ${isDarkTheme ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-100 border-zinc-200'}`}>
-                                            <Text className="text-zinc-500 font-extrabold text-[13px]">{member.initials}</Text>
+                                    <View style={{ backgroundColor: isDark ? '#0A0A0A' : '#FFFFFF', borderColor: isDark ? '#27272A' : '#D4D4D8' }} className="border rounded-[28px] flex-row items-center px-5 py-5 shadow-sm">
+                                        <View style={{ backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }} className="w-12 h-12 rounded-full items-center justify-center mr-4 border">
+                                            <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="font-extrabold text-[13px]">{member.initials}</Text>
                                         </View>
                                         <View className="flex-1">
-                                            <Text className={`font-black text-sm tracking-tight mb-1 ${isDarkTheme ? 'text-zinc-100' : 'text-zinc-900'}`}>{member.name}</Text>
-                                            <Text className="text-zinc-500 text-[11px] font-medium">{member.email}</Text>
+                                            <Text style={{ color: isDark ? '#F4F4F5' : '#18181B' }} className="font-black text-sm tracking-tight mb-1">{member.name}</Text>
+                                            <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[11px] font-medium">{member.email}</Text>
                                         </View>
                                         {member.name !== 'Tú' && (
                                             <View className={`flex-row items-center px-3 py-1.5 rounded-xl border ${balance === 0
@@ -587,15 +488,15 @@ export default function GroupDetailScreen() {
 
                 {/* Saldos Netos Section */}
                 <View className="mb-12">
-                    <Text className="text-zinc-500 text-[10px] font-black uppercase tracking-[2.5px] mb-5 px-1">Saldos Netos</Text>
+                    <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-zinc-500 text-[10px] font-black uppercase tracking-[2.5px] mb-5 px-1">Saldos Netos</Text>
                     {(() => {
                         const totalOwe = expenses.filter(e => e.type === 'owe').reduce((sum, e) => sum + e.userAmount, 0);
                         const totalReceive = expenses.filter(e => e.type === 'receive').reduce((sum, e) => sum + e.userAmount, 0);
 
                         if (totalOwe === 0 && totalReceive === 0) {
                             return (
-                                <LiquidGlass intensity={20} className="p-8 rounded-[32px] border border-zinc-900/50 bg-zinc-900/10 items-center justify-center">
-                                    <Text className="text-zinc-500 text-[11px] font-bold text-center leading-5 uppercase tracking-tighter opacity-70">
+                                <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className="p-8 rounded-[32px] border border-zinc-900/50 bg-zinc-900/10 items-center justify-center">
+                                    <Text style={{ color: isDark ? '#F4F4F5' : '#18181B' }} className="text-[11px] font-bold text-center leading-5 uppercase tracking-tighter opacity-70">
                                         ¡Todos a mano! No hay deudas pendientes.
                                     </Text>
                                 </LiquidGlass>
@@ -604,144 +505,177 @@ export default function GroupDetailScreen() {
 
                         return (
                             <View style={{ gap: 12 }}>
-                                {/* Per-member debts */}
-                                {totalOwe > 0 && expenses.filter(e => e.type === 'owe' && e.userAmount > 0).map(expense => (
-                                    <TouchableOpacity
-                                        key={`owe-${expense.id}`}
-                                        activeOpacity={0.85}
-                                        onPress={() => setSettleModal({
-                                            isOpen: true,
-                                            memberName: expense.paidBy,
-                                            maxAmount: expense.userAmount,
-                                            direction: 'owe'
-                                        })}
-                                    >
-                                        <LiquidGlass intensity={20} className="p-6 rounded-[28px] border border-zinc-900/50 bg-zinc-900/10">
-                                            <View className="flex-row justify-between items-center">
-                                                <View style={{ flex: 1 }}>
-                                                    <Text className="text-zinc-500 text-[9px] font-black uppercase tracking-[2px] mb-1">Le debes a {expense.paidBy}</Text>
-                                                    <Text className="text-zinc-300 text-[11px] font-medium">{expense.name}</Text>
+                                {/* Main Expandable Balance Card */}
+                                <TouchableOpacity
+                                    activeOpacity={0.9}
+                                    onPress={() => setIsBalanceExpanded(!isBalanceExpanded)}
+                                >
+                                    <LiquidGlass intensity={25} tint={isDark ? 'dark' : 'light'} className="p-6 rounded-[28px] border border-white/10 bg-white/5">
+                                        <View className="flex-row justify-between items-center">
+                                            <View className="flex-row items-center">
+                                                <View className={`w-8 h-8 rounded-full items-center justify-center mr-3 ${isDark ? 'bg-white/10' : 'bg-black/10'}`}>
+                                                    {isBalanceExpanded ? <ChevronDown color={isDark ? "#FFFFFF" : "#000000"} size={16} /> : <ChevronRight color={isDark ? "#FFFFFF" : "#000000"} size={16} />}
                                                 </View>
-                                                <View className="items-end">
-                                                    <Text className="text-rose-400 text-xl font-black tracking-tight">{formatCurrency(expense.userAmount)}</Text>
-                                                    <Text className="text-zinc-600 text-[8px] font-black uppercase tracking-wider mt-1">Toca para saldar</Text>
-                                                </View>
+                                                <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[11px] font-black uppercase tracking-wider">Balance Neto</Text>
                                             </View>
-                                        </LiquidGlass>
-                                    </TouchableOpacity>
-                                ))}
+                                            <Text className={`text-xl font-black tracking-tight ${totalReceive - totalOwe >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                {totalReceive - totalOwe >= 0 ? '+' : ''}{formatCurrency(totalReceive - totalOwe)}
+                                            </Text>
+                                        </View>
+                                    </LiquidGlass>
+                                </TouchableOpacity>
 
-                                {totalReceive > 0 && expenses.filter(e => e.type === 'receive' && e.userAmount > 0).map(expense => (
-                                    <TouchableOpacity
-                                        key={`rec-${expense.id}`}
-                                        activeOpacity={0.85}
-                                        onPress={() => setSettleModal({
-                                            isOpen: true,
-                                            memberName: 'admin',
-                                            maxAmount: expense.userAmount,
-                                            direction: 'receive'
-                                        })}
-                                    >
-                                        <LiquidGlass intensity={20} className="p-6 rounded-[28px] border border-emerald-900/20 bg-emerald-900/5">
-                                            <View className="flex-row justify-between items-center">
-                                                <View style={{ flex: 1 }}>
-                                                    <Text className="text-emerald-700 text-[9px] font-black uppercase tracking-[2px] mb-1">Te debe</Text>
-                                                    <Text className="text-zinc-300 text-[11px] font-medium">{expense.name}</Text>
-                                                </View>
-                                                <View className="items-end">
-                                                    <Text className="text-emerald-400 text-xl font-black tracking-tight">{formatCurrency(expense.userAmount)}</Text>
-                                                    <Text className="text-zinc-600 text-[8px] font-black uppercase tracking-wider mt-1">Toca para saldar</Text>
-                                                </View>
-                                            </View>
-                                        </LiquidGlass>
-                                    </TouchableOpacity>
-                                ))}
+                                {/* Expanded Detail Sections */}
+                                {isBalanceExpanded && (
+                                    <View style={{ gap: 10 }}>
+                                        {/* Unified Owed Amount */}
+                                        {totalOwe > 0 && (
+                                            <TouchableOpacity
+                                                activeOpacity={0.85}
+                                                onPress={() => {
+                                                    const firstOwe = expenses.find(e => e.type === 'owe' && e.userAmount > 0);
+                                                    if (firstOwe) {
+                                                        setSettleModal({
+                                                            isOpen: true,
+                                                            memberName: firstOwe.paidBy,
+                                                            maxAmount: totalOwe,
+                                                            direction: 'owe'
+                                                        });
+                                                    }
+                                                }}
+                                            >
+                                                <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className="p-5 rounded-[24px] border border-rose-500/40 bg-rose-500/20">
+                                                    <View className="flex-row justify-between items-center">
+                                                        <View style={{ flex: 1 }}>
+                                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[9px] font-black uppercase tracking-[2px] mb-1">Debes en total</Text>
+                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.5)' }} className="text-[10px] font-medium">Saldos agrupados</Text>
+                                                        </View>
+                                                        <View className="items-end">
+                                                            <Text className="text-rose-400 text-lg font-black tracking-tight">{formatCurrency(totalOwe)}</Text>
+                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.4)' }} className="text-[7px] font-black uppercase tracking-wider mt-1">Saldar deuda</Text>
+                                                        </View>
+                                                    </View>
+                                                </LiquidGlass>
+                                            </TouchableOpacity>
+                                        )}
 
-                                {/* Net summary */}
-                                <LiquidGlass intensity={20} className="p-6 rounded-[28px] border border-zinc-900/50 bg-zinc-900/10">
-                                    <View className="flex-row justify-between items-center">
-                                        <Text className="text-zinc-500 text-[11px] font-black uppercase tracking-wider">Balance Neto</Text>
-                                        <Text className={`text-xl font-black tracking-tight ${totalReceive - totalOwe >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                            {totalReceive - totalOwe >= 0 ? '+' : ''}{formatCurrency(totalReceive - totalOwe)}
-                                        </Text>
+                                        {/* Unified Receive Amount */}
+                                        {totalReceive > 0 && (
+                                            <TouchableOpacity
+                                                activeOpacity={0.85}
+                                                onPress={() => {
+                                                    setSettleModal({
+                                                        isOpen: true,
+                                                        memberName: 'admin',
+                                                        maxAmount: totalReceive,
+                                                        direction: 'receive'
+                                                    });
+                                                }}
+                                            >
+                                                <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className="p-5 rounded-[24px] border border-emerald-500/40 bg-emerald-500/20">
+                                                    <View className="flex-row justify-between items-center">
+                                                        <View style={{ flex: 1 }}>
+                                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[9px] font-black uppercase tracking-[2px] mb-1">Te deben en total</Text>
+                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.5)' }} className="text-[10px] font-medium">Saldos agrupados</Text>
+                                                        </View>
+                                                        <View className="items-end">
+                                                            <Text className="text-emerald-400 text-lg font-black tracking-tight">{formatCurrency(totalReceive)}</Text>
+                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.4)' }} className="text-[7px] font-black uppercase tracking-wider mt-1">Cobrar saldo</Text>
+                                                        </View>
+                                                    </View>
+                                                </LiquidGlass>
+                                            </TouchableOpacity>
+                                        )}
                                     </View>
-                                </LiquidGlass>
+                                )}
                             </View>
                         );
                     })()}
-                </View>
+                </View >
 
                 {/* Todos los Gastos Section */}
-                <View>
-                    <Text className="text-zinc-500 text-[10px] font-black uppercase tracking-[2.5px] mb-6 px-1">Historial de Gastos</Text>
+                < View >
+                    <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-6 px-1">Historial de Gastos</Text>
 
-                    {expenses.map((expense) => (
-                        <Pressable
-                            key={expense.id}
-                            onPress={() => expense.type !== 'settlement' && setSelectedExpense(expense)}
-                            className={`border rounded-[32px] p-5 flex-row items-center mb-4 shadow-sm active:opacity-90 ${expense.type === 'settlement'
-                                ? 'bg-emerald-950/20 border-emerald-900/30'
-                                : 'bg-[#0A0A0A] border-zinc-900'
-                                }`}
-                        >
-                            <View className={`w-12 h-12 rounded-2xl border items-center justify-center mr-4 ${expense.type === 'settlement'
-                                ? 'bg-emerald-900/30 border-emerald-800/30'
-                                : 'bg-zinc-900 border-zinc-800'
-                                }`}>
-                                {expense.type === 'settlement' ? (
-                                    <ArrowRight color="#34D399" size={20} />
-                                ) : (
-                                    <Receipt color="#71717A" size={20} />
-                                )}
-                            </View>
-
-                            <View className="flex-1">
-                                <View className="flex-row items-center mb-1">
-                                    <Text className={`font-black text-sm tracking-tight mr-2 lowercase ${expense.type === 'settlement' ? 'text-emerald-300' : 'text-zinc-100'
-                                        }`}>{expense.name}</Text>
-                                    {expense.type !== 'settlement' && (
-                                        <View className="bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
-                                            <Text className="text-emerald-500 text-[7px] font-black uppercase tracking-widest">{expense.duration}</Text>
-                                        </View>
+                    {
+                        expenses.map((expense) => (
+                            <Pressable
+                                key={expense.id}
+                                onPress={() => expense.type !== 'settlement' && setSelectedExpense(expense)}
+                                style={{
+                                    backgroundColor: expense.type === 'settlement'
+                                        ? isDark ? 'rgba(6, 78, 59, 0.2)' : 'rgba(209, 250, 229, 0.5)'
+                                        : isDark ? '#0A0A0A' : '#FFFFFF',
+                                    borderColor: expense.type === 'settlement'
+                                        ? isDark ? 'rgba(6, 78, 59, 0.3)' : 'rgba(16, 185, 129, 0.2)'
+                                        : isDark ? '#27272A' : '#E4E4E7'
+                                }}
+                                className="border rounded-[32px] p-5 flex-row items-center mb-4 shadow-sm active:opacity-90"
+                            >
+                                <View style={{
+                                    backgroundColor: expense.type === 'settlement'
+                                        ? isDark ? 'rgba(6, 78, 59, 0.3)' : '#D1FAE5'
+                                        : isDark ? '#18181B' : '#F4F4F5',
+                                    borderColor: expense.type === 'settlement'
+                                        ? isDark ? 'rgba(6, 78, 59, 0.3)' : '#A7F3D0'
+                                        : isDark ? '#27272A' : '#E4E4E7'
+                                }} className="w-12 h-12 rounded-2xl border items-center justify-center mr-4">
+                                    {expense.type === 'settlement' ? (
+                                        <ArrowRight color="#34D399" size={20} />
+                                    ) : (
+                                        <Receipt color="#71717A" size={20} />
                                     )}
                                 </View>
-                                <Text className="text-zinc-600 text-[10px] font-bold">
-                                    {expense.type === 'settlement'
-                                        ? expense.duration
-                                        : <>{expense.paidBy} pagó <Text className="text-zinc-400">{formatCurrency(expense.totalPaid)}</Text></>
-                                    }
-                                </Text>
-                            </View>
 
-                            <View className="items-end">
-                                <Text className="text-zinc-500 text-[7px] font-black uppercase tracking-[1.5px] mb-1">
-                                    {expense.type === 'settlement' ? 'PAGO' : expense.type === 'owe' ? 'DEBES' : expense.type === 'receive' ? 'TE DEBEN' : 'PAGASTE'}
-                                </Text>
-                                <Text className={`text-base font-black tracking-tighter ${expense.type === 'settlement' ? 'text-emerald-400' :
-                                    expense.type === 'owe' ? 'text-rose-500' :
-                                        expense.type === 'receive' ? 'text-emerald-500' : 'text-zinc-700'
-                                    }`}>
-                                    {expense.type === 'settlement' ? formatCurrency(expense.userAmount) :
-                                        expense.type === 'paid' ? '—' : (expense.type === 'owe' ? '-' : '+') + formatCurrency(expense.userAmount)}
-                                </Text>
-                            </View>
-                        </Pressable>
-                    ))}
-                </View>
-            </ScrollView>
+                                <View className="flex-1">
+                                    <View className="flex-row items-center mb-1">
+                                        <Text style={{ color: expense.type === 'settlement' ? (isDark ? '#6EE7B7' : '#047857') : (isDark ? '#F4F4F5' : '#18181B') }} className="font-black text-sm tracking-tight mr-2 lowercase">
+                                            {expense.name}
+                                        </Text>
+                                        {expense.type !== 'settlement' && (
+                                            <View className="bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
+                                                <Text className="text-emerald-500 text-[7px] font-black uppercase tracking-widest">{expense.duration}</Text>
+                                            </View>
+                                        )}
+                                    </View>
+                                    <Text className="text-zinc-600 text-[10px] font-bold">
+                                        {expense.type === 'settlement'
+                                            ? expense.duration
+                                            : <>{expense.paidBy} pagó <Text className="text-zinc-400">{formatCurrency(expense.totalPaid)}</Text></>
+                                        }
+                                    </Text>
+                                </View>
+
+                                <View className="items-end">
+                                    <Text className="text-zinc-500 text-[7px] font-black uppercase tracking-[1.5px] mb-1">
+                                        {expense.type === 'settlement' ? 'PAGO' : expense.type === 'owe' ? 'DEBES' : expense.type === 'receive' ? 'TE DEBEN' : 'PAGASTE'}
+                                    </Text>
+                                    <Text className={`text-base font-black tracking-tighter ${expense.type === 'settlement' ? 'text-emerald-400' :
+                                        expense.type === 'owe' ? 'text-rose-500' :
+                                            expense.type === 'receive' ? 'text-emerald-500' : 'text-zinc-700'
+                                        }`}>
+                                        {expense.type === 'settlement' ? formatCurrency(expense.userAmount) :
+                                            expense.type === 'paid' ? '—' : (expense.type === 'owe' ? '-' : '+') + formatCurrency(expense.userAmount)}
+                                    </Text>
+                                </View>
+                            </Pressable>
+                        ))
+                    }
+                </View >
+            </ScrollView >
 
             {/* Persistent Bottom "Add Expense" Button */}
-            <View style={[s.fabContainer, { bottom: Platform.OS === 'ios' ? 24 : 24 }]}>
-                <View style={[s.fabBackground, { height: Platform.OS === 'ios' ? 60 : 64 }]}>
+            < View style={[s.fabContainer, { bottom: Platform.OS === 'ios' ? 24 : 24 }]} >
+                <View style={[s.fabBackground, { height: Platform.OS === 'ios' ? 60 : 64, backgroundColor: isDark ? '#000000' : '#FFFFFF' }]}>
                     <TouchableOpacity
                         activeOpacity={0.7}
                         onPress={() => setIsAddModalOpen(true)}
                         style={s.fabPressable}
                     >
-                        <Text style={[s.fabText, { fontSize: 13, letterSpacing: 2 }]}>AÑADIR GASTO</Text>
+                        <Text style={[s.fabText, { fontSize: 13, letterSpacing: 2, color: isDark ? '#FFFFFF' : '#000000' }]}>AÑADIR GASTO</Text>
                     </TouchableOpacity>
                 </View>
-            </View>
+            </View >
 
             <AddExpenseModal
                 isOpen={isAddModalOpen}
@@ -799,11 +733,12 @@ export default function GroupDetailScreen() {
                 direction={settleModal.direction}
                 onSettle={handleSettle}
             />
-        </View>
+        </View >
     );
 }
 
 function InviteLinkModal({ isOpen, onClose, groupId }: { isOpen: boolean, onClose: () => void, groupId: string }) {
+    const { colors, isDark } = useTheme();
     const inviteLink = `https://scope.app/join/${groupId || 'xyz789'}`;
 
     const handleCopy = () => {
@@ -814,7 +749,6 @@ function InviteLinkModal({ isOpen, onClose, groupId }: { isOpen: boolean, onClos
         try {
             await Share.share({
                 message: `¡Únete a mi grupo "${groupId}" en Scope! Aquí está el link de invitación: ${inviteLink}`,
-
                 title: 'Invitar al Grupo'
             });
         } catch (error: any) {
@@ -825,36 +759,60 @@ function InviteLinkModal({ isOpen, onClose, groupId }: { isOpen: boolean, onClos
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Invitar Miembros" description="Comparte este link para que otros se unan">
             <View className="mt-6 mb-10">
-                <View className="bg-zinc-900/50 border border-zinc-800 rounded-[28px] p-6 items-center">
-                    <View className="w-16 h-16 bg-zinc-900 rounded-full items-center justify-center mb-6 border border-zinc-800">
-                        <Share2 color="#A1A1AA" size={32} />
+                <View
+                    style={{
+                        backgroundColor: isDark ? 'rgba(24, 24, 27, 0.5)' : '#F4F4F5',
+                        borderColor: isDark ? '#27272A' : '#E4E4E7'
+                    }}
+                    className="border rounded-[28px] p-6 items-center"
+                >
+                    <View
+                        style={{
+                            backgroundColor: isDark ? '#18181B' : '#FFFFFF',
+                            borderColor: isDark ? '#27272A' : '#E4E4E7'
+                        }}
+                        className="w-16 h-16 rounded-full items-center justify-center mb-6 border"
+                    >
+                        <Share2 color={isDark ? "#A1A1AA" : "#71717A"} size={32} />
                     </View>
 
-                    <Text className="text-zinc-500 text-[10px] font-black uppercase tracking-[2.5px] mb-4">Link de Invitación</Text>
+                    <Text style={{ color: isDark ? '#71717A' : '#A1A1AA' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-4">Link de Invitación</Text>
 
-                    <View className="bg-black/40 border border-zinc-800 rounded-2xl w-full flex-row items-center px-4 py-4 mb-8">
-                        <Text className="text-zinc-400 font-bold flex-1 text-xs" numberOfLines={1}>
+                    <View
+                        style={{
+                            backgroundColor: isDark ? 'rgba(0, 0, 0, 0.4)' : '#FFFFFF',
+                            borderColor: isDark ? '#27272A' : '#E4E4E7'
+                        }}
+                        className="border rounded-2xl w-full flex-row items-center px-4 py-4 mb-8"
+                    >
+                        <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="font-bold flex-1 text-xs" numberOfLines={1}>
                             {inviteLink}
                         </Text>
                         <Pressable
                             onPress={handleCopy}
-                            style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}
-                            className="bg-zinc-800 p-2 rounded-xl"
+                            style={({ pressed }) => ({
+                                opacity: pressed ? 0.5 : 1,
+                                backgroundColor: isDark ? '#27272A' : '#F4F4F5'
+                            })}
+                            className="p-2 rounded-xl"
                         >
-                            <Copy color="#FFFFFF" size={16} />
+                            <Copy color={isDark ? "#FFFFFF" : "#000000"} size={16} />
                         </Pressable>
                     </View>
 
                     <TouchableOpacity
                         activeOpacity={0.8}
                         onPress={handleShare}
-                        className="bg-white w-full py-5 rounded-[24px] items-center justify-center shadow-lg shadow-white/10"
+                        style={{
+                            backgroundColor: isDark ? '#FFFFFF' : '#000000'
+                        }}
+                        className="w-full py-5 rounded-[24px] items-center justify-center"
                     >
-                        <Text className="text-black font-black uppercase tracking-widest text-xs">Compartir Link</Text>
+                        <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black uppercase tracking-widest text-xs">Compartir Link</Text>
                     </TouchableOpacity>
                 </View>
             </View>
-        </Modal>
+        </Modal >
     );
 }
 
@@ -897,39 +855,23 @@ const s = StyleSheet.create({
         shadowOpacity: 0.3,
         shadowRadius: 8,
     },
+    reminderActionContainer: {
+        backgroundColor: '#F59E0B',
+        justifyContent: 'center',
+        alignItems: 'center',
+        width: 80,
+        borderRadius: 28,
+        marginRight: 12,
+        shadowColor: '#F59E0B',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 8,
+    },
     reminderActionOuter: {
         justifyContent: 'center',
         alignItems: 'center',
         width: 140,
         marginRight: 4,
-    },
-    blob: {
-        position: 'absolute',
-        width: 50,
-        height: 50,
-        borderRadius: 25,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    blobShadow: {
-        shadowColor: '#F59E0B',
-        shadowOffset: { width: 0, height: 6 },
-        shadowOpacity: 0.5,
-        shadowRadius: 15,
-        elevation: 12,
-    },
-    reminderTextBadge: {
-        position: 'absolute',
-        bottom: -28,
-        color: '#F59E0B',
-        fontSize: 10,
-        fontWeight: '900',
-        letterSpacing: 3,
-        textAlign: 'center',
-        width: 140,
-        textShadowColor: 'rgba(0,0,0,0.5)',
-        textShadowOffset: { width: 0, height: 1 },
-        textShadowRadius: 2,
     },
     fabBackground: {
         backgroundColor: '#FFFFFF',

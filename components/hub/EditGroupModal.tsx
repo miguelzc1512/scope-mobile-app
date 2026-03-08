@@ -3,6 +3,7 @@ import { View, Text, TextInput, ScrollView, Pressable, Image, StyleSheet, Platfo
 import { Modal } from '../ui/Modal';
 import { Search, Image as ImageIcon, Camera, X, Check, Trash2 } from 'lucide-react-native';
 import { searchPhotos } from '../../services/unsplash';
+import { useTheme } from '../../context/ThemeContext';
 
 interface EditGroupModalProps {
     isOpen: boolean;
@@ -42,6 +43,7 @@ const PRESET_COLORS = [
 ];
 
 export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData, isGroupSettled }: EditGroupModalProps) {
+    const { colors, isDark } = useTheme();
     const [name, setName] = React.useState(initialData.name);
     const [type, setType] = React.useState(initialData.type);
     const [selectedImage, setSelectedImage] = React.useState(initialData.avatar);
@@ -114,9 +116,8 @@ export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData,
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Editar Grupo">
-            <ScrollView showsVerticalScrollIndicator={false} className="px-1">
-
-                {/* Live Preview Header Card */}
+            <View>
+                {/* Live Preview Header Card - BLEEDS INTO MODAL PADDING */}
                 <View style={[s.previewCard, selectedImage.startsWith('#') && { backgroundColor: selectedImage }]}>
                     {!selectedImage.startsWith('#') && <Image source={{ uri: selectedImage }} style={StyleSheet.absoluteFill} />}
                     <View style={s.previewOverlay} />
@@ -130,152 +131,169 @@ export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData,
                     </View>
                 </View>
 
-                {/* Form Fields */}
-                <View style={s.fieldGroup}>
-                    <Text style={s.label}>Nombre del Grupo</Text>
-                    <TextInput
-                        style={s.input}
-                        placeholder="Ej. Viaje a Japón, Roomies..."
-                        placeholderTextColor="#3F3F46"
-                        value={name}
-                        onChangeText={setName}
-                    />
-                </View>
+                {/* Form Content */}
+                <View>
+                    {/* Form Fields */}
+                    <View style={s.fieldGroup}>
+                        <Text style={[s.label, { color: isDark ? '#FFFFFF' : '#71717A' }]}>¿Cómo se llama el grupo?</Text>
+                        <TextInput
+                            style={[s.input, { color: colors.textPrimary, borderBottomColor: isDark ? '#27272A' : '#E4E4E7' }]}
+                            placeholder="Ej. Viaje a Japón, Roomies..."
+                            placeholderTextColor={isDark ? '#3F3F46' : '#A1A1AA'}
+                            value={name}
+                            onChangeText={setName}
+                            maxLength={25}
+                        />
+                    </View>
 
-                <View style={s.fieldGroup}>
-                    <Text style={s.label}>Tipo de Grupo</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-1 px-1">
-                        <View className="flex-row gap-2">
-                            {['Viaje', 'Hogar', 'Evento', 'Comida', 'Trabajo', 'Salud', 'Otro'].map((item) => (
-                                <Pressable
-                                    key={item}
-                                    onPress={() => setType(item)}
-                                    style={[s.typeChip, type === item && s.typeChipActive]}
-                                >
-                                    <Text style={[s.typeChipText, type === item && s.typeChipTextActive]}>{item}</Text>
-                                </Pressable>
-                            ))}
-                        </View>
-                    </ScrollView>
-                </View>
-
-                {/* Image Selector */}
-                <View style={s.fieldGroup}>
-                    <Text style={s.label}>Imagen de Portada</Text>
-
-                    {/* Solid Colors Selection */}
-                    <View className="mb-6">
-                        <Text className="text-zinc-600 text-[8px] font-black uppercase tracking-[2px] mb-3 px-2">Colores Sólidos</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-2 px-2" contentContainerStyle={{ paddingVertical: 8 }}>
-                            <View className="flex-row gap-4">
-                                {PRESET_COLORS.map((color) => (
+                    <View style={s.fieldGroup}>
+                        <Text style={[s.label, { color: isDark ? '#FFFFFF' : '#71717A' }]}>Tipo de Grupo</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-6 px-6">
+                            <View className="flex-row gap-2">
+                                {['Viaje', 'Hogar', 'Evento', 'Comida', 'Trabajo', 'Salud', 'Otro'].map((item) => (
                                     <Pressable
-                                        key={color}
-                                        onPress={() => setSelectedImage(color)}
+                                        key={item}
+                                        onPress={() => setType(item)}
                                         style={[
-                                            s.colorCircle,
-                                            { backgroundColor: color },
-                                            color === '#FFFFFF' && { borderWidth: 1, borderColor: '#27272A' },
-                                            selectedImage === color && s.colorCircleActive
+                                            s.typeChip,
+                                            { backgroundColor: colors.surface, borderColor: colors.border },
+                                            type === item && { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' }
                                         ]}
-                                    />
+                                    >
+                                        <Text style={[
+                                            s.typeChipText,
+                                            { color: isDark ? '#A1A1AA' : '#71717A' },
+                                            type === item && { color: '#000000' }
+                                        ]}>{item}</Text>
+                                    </Pressable>
                                 ))}
                             </View>
                         </ScrollView>
                     </View>
 
-                    {/* Search Bar */}
-                    <View style={s.searchBar}>
-                        <Search color="#71717A" size={16} />
-                        <TextInput
-                            style={s.searchInput}
-                            placeholder="Busca una imagen..."
-                            placeholderTextColor="#3F3F46"
-                            value={searchQuery}
-                            onChangeText={setSearchQuery}
-                            onSubmitEditing={() => handleSearch()}
-                        />
-                        {searchQuery.length > 0 && (
-                            <TouchableOpacity
-                                onPress={() => {
-                                    setSearchQuery('');
-                                    setSearchResults([]);
-                                }}
-                                style={{ padding: 4 }}
-                            >
-                                <X color="#71717A" size={16} />
-                            </TouchableOpacity>
-                        )}
-                    </View>
+                    {/* Image Selector */}
+                    <View style={s.fieldGroup}>
+                        <Text style={[s.label, { color: isDark ? '#FFFFFF' : '#71717A' }]}>Imagen de Portada</Text>
 
-                    {/* Quick Search Chips */}
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-4 -mx-1 px-1">
-                        <View className="flex-row gap-2">
-                            {['Viaje', 'Playa', 'Cena', 'Fiesta', 'Naturaleza', 'Ciudad'].map((chip) => (
-                                <Pressable
-                                    key={chip}
-                                    onPress={() => searchWithChip(chip)}
-                                    className="bg-zinc-900 border border-zinc-800 px-4 py-2 rounded-full"
-                                >
-                                    <Text className="text-zinc-400 text-[10px] font-bold uppercase tracking-widest">{chip}</Text>
-                                </Pressable>
-                            ))}
+                        {/* Solid Colors Selection */}
+                        <View className="mb-6">
+                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[8px] font-black uppercase tracking-[2px] mb-3 px-2">Colores Sólidos</Text>
+                            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-6 px-6" contentContainerStyle={{ paddingVertical: 8 }}>
+                                <View className="flex-row gap-4">
+                                    {PRESET_COLORS.map((color) => (
+                                        <Pressable
+                                            key={color}
+                                            onPress={() => setSelectedImage(color)}
+                                            style={[
+                                                s.colorCircle,
+                                                { backgroundColor: color },
+                                                (color === '#FFFFFF' || color === '#000000') && { borderWidth: 1, borderColor: isDark ? colors.border : '#E4E4E7' },
+                                                selectedImage === color && { borderColor: isDark ? '#FFFFFF' : '#000000', borderWidth: 2 }
+                                            ]}
+                                        />
+                                    ))}
+                                </View>
+                            </ScrollView>
                         </View>
-                    </ScrollView>
 
-                    {/* Results / Presets in a Grid */}
-                    <View className="mt-6">
-                        {isSearching ? (
-                            <View className="h-40 items-center justify-center">
-                                <ActivityIndicator color="#FFFFFF" />
-                            </View>
-                        ) : (
-                            <View style={s.resultsGrid}>
-                                {(searchResults.length > 0 ? searchResults : PRESET_IMAGES).map((img, i) => (
+                        {/* Search Bar */}
+                        <View style={[s.searchBar, { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }]}>
+                            <Search color={isDark ? "#71717A" : "#A1A1AA"} size={16} />
+                            <TextInput
+                                style={[s.searchInput, { color: colors.textPrimary }]}
+                                placeholder="Busca una imagen (París, Playa...)"
+                                placeholderTextColor={isDark ? '#3F3F46' : '#92929eff'}
+                                value={searchQuery}
+                                onChangeText={setSearchQuery}
+                                onSubmitEditing={() => handleSearch()}
+                            />
+                            {searchQuery.length > 0 && (
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        setSearchQuery('');
+                                        setSearchResults([]);
+                                    }}
+                                    style={{ padding: 4 }}
+                                >
+                                    <X color="#71717A" size={16} />
+                                </TouchableOpacity>
+                            )}
+                        </View>
+
+                        {/* Quick Search Chips */}
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mt-4 -mx-6 px-6">
+                            <View className="flex-row gap-2">
+                                {['Viaje', 'Playa', 'Cena', 'Fiesta', 'Naturaleza', 'Ciudad'].map((chip) => (
                                     <Pressable
-                                        key={i}
-                                        onPress={() => setSelectedImage(img)}
-                                        style={s.imageThumbContainer}
+                                        key={chip}
+                                        onPress={() => searchWithChip(chip)}
+                                        style={{ backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }}
+                                        className="px-4 py-2 rounded-full border"
                                     >
-                                        <Image source={{ uri: img }} style={s.imageThumb} />
-                                        {selectedImage === img && (
-                                            <View style={s.imageCheck}>
-                                                <Check color="#000" size={12} strokeWidth={4} />
-                                            </View>
-                                        )}
+                                        <Text style={{ color: isDark ? '#A1A1AA' : colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest">{chip}</Text>
                                     </Pressable>
                                 ))}
                             </View>
-                        )}
+                        </ScrollView>
+
+                        {/* Results / Presets in a Grid */}
+                        <View className="mt-6">
+                            {isSearching ? (
+                                <View className="h-40 items-center justify-center">
+                                    <ActivityIndicator color={isDark ? "#FFFFFF" : colors.primary} />
+                                </View>
+                            ) : (
+                                <View style={s.resultsGrid}>
+                                    {(searchResults.length > 0 ? searchResults : PRESET_IMAGES).map((img, i) => (
+                                        <Pressable
+                                            key={i}
+                                            onPress={() => setSelectedImage(img)}
+                                            style={[s.imageThumbContainer, selectedImage === img && { borderColor: isDark ? '#FFFFFF' : '#000000', borderWidth: 3 }]}
+                                        >
+                                            <Image source={{ uri: img }} style={s.imageThumb} />
+                                            {selectedImage === img && (
+                                                <View style={[s.imageCheck, { backgroundColor: isDark ? '#FFFFFF' : '#000000' }]}>
+                                                    <Check color={isDark ? "#000000" : "#FFFFFF"} size={12} strokeWidth={4} />
+                                                </View>
+                                            )}
+                                        </Pressable>
+                                    ))}
+                                </View>
+                            )}
+                        </View>
                     </View>
+
+                    <View style={{ height: 20 }} />
+
+                    {/* Submit Button */}
+                    <TouchableOpacity
+                        onPress={handleSave}
+                        disabled={!name}
+                        activeOpacity={0.8}
+                        style={[
+                            s.saveBtn,
+                            { backgroundColor: isDark ? '#FFFFFF' : '#000000' },
+                            !name && { backgroundColor: isDark ? '#1A1A1A' : '#F4F4F5' }
+                        ]}
+                    >
+                        <Text style={[s.saveBtnText, { color: isDark ? '#000000' : '#FFFFFF' }, !name && { color: isDark ? '#71717A' : '#A1A1AA' }]}>GUARDAR CAMBIOS</Text>
+                    </TouchableOpacity>
+
+                    {/* Delete Button at the Bottom */}
+                    <TouchableOpacity
+                        onPress={handleDeletePress}
+                        activeOpacity={0.8}
+                        style={s.deleteBtn}
+                    >
+                        <View className="flex-row items-center">
+                            <Trash2 color={isGroupSettled ? "#F43F5E" : "#3F3F46"} size={16} style={{ marginRight: 8 }} />
+                            <Text style={[s.deleteBtnText, !isGroupSettled && { color: '#3F3F46' }]}>ELIMINAR GRUPO</Text>
+                        </View>
+                    </TouchableOpacity>
+
+                    <View style={{ height: 40 }} />
                 </View>
-
-                <View style={{ height: 40 }} />
-
-                {/* Save Button */}
-                <TouchableOpacity
-                    onPress={handleSave}
-                    disabled={!name}
-                    activeOpacity={0.8}
-                    style={[s.saveBtn, !name && s.saveBtnDisabled]}
-                >
-                    <Text style={[s.saveBtnText, !name && { color: '#71717A' }]}>GUARDAR CAMBIOS</Text>
-                </TouchableOpacity>
-
-                {/* Delete Button at the Bottom */}
-                <TouchableOpacity
-                    onPress={handleDeletePress}
-                    activeOpacity={0.8}
-                    style={s.deleteBtn}
-                >
-                    <View className="flex-row items-center">
-                        <Trash2 color={isGroupSettled ? "#F43F5E" : "#3F3F46"} size={16} style={{ marginRight: 8 }} />
-                        <Text style={[s.deleteBtnText, !isGroupSettled && { color: '#3F3F46' }]}>ELIMINAR GRUPO</Text>
-                    </View>
-                </TouchableOpacity>
-
-                <View style={{ height: 40 }} />
-            </ScrollView>
+            </View>
         </Modal>
     );
 }
@@ -283,7 +301,7 @@ export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData,
 const s = StyleSheet.create({
     previewCard: {
         height: 180,
-        width: '100%',
+        marginTop: -8, // Restores the original alignment with the top of the modal
         borderRadius: 32,
         overflow: 'hidden',
         marginBottom: 32,
@@ -328,31 +346,21 @@ const s = StyleSheet.create({
         borderWidth: 1,
         borderColor: '#27272A',
     },
-    typeChipActive: {
-        backgroundColor: '#FFFFFF',
-        borderColor: '#FFFFFF',
-    },
     typeChipText: {
         color: '#A1A1AA',
         fontSize: 12,
         fontWeight: '700',
     },
-    typeChipTextActive: {
-        color: '#000000',
-    },
     searchBar: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: '#1A1A1A',
         borderRadius: 16,
         paddingHorizontal: 16,
         height: 50,
         borderWidth: 1,
-        borderColor: '#27272A',
     },
     searchInput: {
         flex: 1,
-        color: '#FFFFFF',
         fontSize: 14,
         fontWeight: '600',
         marginLeft: 12,
@@ -360,16 +368,17 @@ const s = StyleSheet.create({
     resultsGrid: {
         flexDirection: 'row',
         flexWrap: 'wrap',
-        gap: 12,
         justifyContent: 'space-between',
+        paddingHorizontal: 0,
     },
     imageThumbContainer: {
         width: '31%', // 3-column grid
         aspectRatio: 1,
-        borderRadius: 16,
+        borderRadius: 24, // Increased for a more "rounded" look as requested
         overflow: 'hidden',
         borderWidth: 2,
         borderColor: 'transparent',
+        marginBottom: 10,
     },
     imageThumb: {
         width: '100%',
@@ -382,28 +391,19 @@ const s = StyleSheet.create({
         width: 20,
         height: 20,
         borderRadius: 10,
-        backgroundColor: '#FFFFFF',
         alignItems: 'center',
         justifyContent: 'center',
     },
     saveBtn: {
-        backgroundColor: '#FFFFFF',
         borderRadius: 28,
         paddingVertical: 20,
         alignItems: 'center',
         justifyContent: 'center',
-        shadowColor: '#FFFFFF',
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
-        marginBottom: 16,
-    },
-    saveBtnDisabled: {
-        backgroundColor: '#1A1A1A',
-        shadowOpacity: 0,
     },
     saveBtnText: {
-        color: '#000000',
         fontWeight: '900',
         fontSize: 14,
         letterSpacing: 2,
@@ -425,9 +425,5 @@ const s = StyleSheet.create({
         borderRadius: 16,
         borderWidth: 2,
         borderColor: 'transparent',
-    },
-    colorCircleActive: {
-        borderColor: '#FFFFFF',
-        transform: [{ scale: 1.1 }],
     },
 });

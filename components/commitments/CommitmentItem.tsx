@@ -5,6 +5,8 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { formatCurrency } from '../../utils/currency';
 import type { Commitment, CreditCard } from '../../types';
+import { useTheme } from '../../context/ThemeContext';
+import { COLOR_DEFINITIONS } from '../cards/HolographicCard';
 
 interface CommitmentItemProps {
     commitment: Commitment;
@@ -14,7 +16,17 @@ interface CommitmentItemProps {
     onDelete?: () => void;
 }
 
+const getContrastColor = (hexcolor: string) => {
+    if (!hexcolor || hexcolor === 'transparent') return '#FFFFFF';
+    const r = parseInt(hexcolor.slice(1, 3), 16);
+    const g = parseInt(hexcolor.slice(3, 5), 16);
+    const b = parseInt(hexcolor.slice(5, 7), 16);
+    const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
+    return (yiq >= 128) ? '#000000' : '#FFFFFF';
+};
+
 export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: CommitmentItemProps) {
+    const { colors, isDark } = useTheme();
     const now = new Date();
     const start = new Date(commitment.startDate);
 
@@ -35,41 +47,43 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
         <TouchableOpacity
             activeOpacity={0.7}
             onPress={onClick}
-            className="flex-row items-center justify-between p-5 mb-3 bg-[#1A1A1A] rounded-[24px] relative overflow-hidden"
-            style={{
-                borderWidth: 1,
-                borderColor: '#262626',
-            }}
+            className="flex-row items-center justify-between p-5 mb-3 bg-surface rounded-[24px] relative overflow-hidden border border-border"
         >
             {/* Upper Right Badges */}
             {card && !isShared && (
-                <View className="absolute top-0 right-0 bg-[#262626] px-2.5 py-1 rounded-bl-xl flex-row items-center border-l border-b border-[#333]">
-                    <CardIcon color="#A1A1AA" size={9} style={{ marginRight: 4 }} />
-                    <Text className="text-[9px] font-extrabold text-[#A1A1AA] uppercase">
+                <View
+                    style={{
+                        backgroundColor: COLOR_DEFINITIONS[card.color]?.colors[0] || colors.surfaceHover,
+                        borderColor: 'transparent'
+                    }}
+                    className="absolute top-0 right-0 px-4 py-1.5 rounded-bl-2xl flex-row items-center border-l border-b"
+                >
+                    <CardIcon color={getContrastColor(COLOR_DEFINITIONS[card.color]?.colors[0] || "#FFFFFF")} size={9} style={{ marginRight: 5 }} />
+                    <Text style={{ color: getContrastColor(COLOR_DEFINITIONS[card.color]?.colors[0] || "#FFFFFF"), marginRight: 4 }} className="text-[9px] font-black uppercase">
                         {card.alias} • {card.last4Digits}
                     </Text>
                 </View>
             )}
 
             {isShared && (
-                <View className="absolute top-0 right-0 bg-[#27272A] px-2.5 py-1 rounded-bl-xl flex-row items-center border-l border-b border-[#3F3F46]">
-                    <Users color="#A1A1AA" size={9} style={{ marginRight: 4 }} />
-                    <Text className="text-[9px] font-extrabold text-[#A1A1AA] uppercase">THE HUB</Text>
+                <View className="absolute top-0 right-0 bg-surface-hover px-2.5 py-1 rounded-bl-xl flex-row items-center border-l border-b border-border">
+                    <Users color={colors.textSecondary} size={9} style={{ marginRight: 4 }} />
+                    <Text style={{ color: colors.textSecondary }} className="text-[9px] font-extrabold uppercase">THE HUB</Text>
                 </View>
             )}
 
             {/* Left Column: Name & Category Info */}
             <View className="flex-1 pr-3">
-                <Text className="font-bold text-[17px] text-[#E0E0E0] mb-0.5" numberOfLines={1}>
+                <Text style={{ color: colors.textPrimary }} className="font-bold text-[17px] mb-0.5" numberOfLines={1}>
                     {commitment.name}
                 </Text>
                 {commitment.type === 'subscription' ? (
-                    <Text className="text-xs text-zinc-500 font-medium">Suscripción Fija</Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-xs font-medium">Suscripción Fija</Text>
                 ) : isShared ? (
                     <Text className="text-xs text-emerald-500 font-bold uppercase tracking-widest" style={{ fontSize: 9 }}>Gasto Compartido</Text>
                 ) : (
                     <View className="flex-row items-center">
-                        <Text className="text-xs text-zinc-500" numberOfLines={1}>
+                        <Text style={{ color: colors.textSecondary }} className="text-xs" numberOfLines={1}>
                             {remainingMonths} meses restantes
                         </Text>
                     </View>
@@ -79,20 +93,20 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
             {/* Right Column: Amount & Details Indicator */}
             <View className="flex-row items-center">
                 <View className="items-end mr-3">
-                    <Text className="font-bold text-lg text-[#E0E0E0]">
+                    <Text style={{ color: colors.textPrimary }} className="font-bold text-lg">
                         {formatCurrency(commitment.monthlyAmount)}
                     </Text>
 
                     {!isShared && commitment.type !== 'subscription' && (
-                        <View className="mt-1.5 h-1 w-14 bg-[#262626] rounded-full overflow-hidden">
+                        <View className="mt-1.5 h-1 w-14 bg-surface-hover rounded-full overflow-hidden">
                             <View
-                                className="h-full bg-white opacity-80"
-                                style={{ width: `${progress}%` }}
+                                className="h-full bg-primary"
+                                style={{ width: `${progress}%`, opacity: 0.8 }}
                             />
                         </View>
                     )}
                 </View>
-                <ChevronRight size={16} color="#444" />
+                <ChevronRight size={16} color={colors.border} />
             </View>
 
         </TouchableOpacity>

@@ -3,6 +3,7 @@ import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { Check, Crown, Zap, ShieldCheck } from 'lucide-react-native';
 import { useAppStore } from '../../store/appStore';
+import { useTheme } from '../../context/ThemeContext';
 import { cn } from '../../utils/cn';
 
 interface SubscriptionPlanModalProps {
@@ -49,6 +50,7 @@ const PLANS = [
 ];
 
 export function SubscriptionPlanModal({ isOpen, onClose }: SubscriptionPlanModalProps) {
+    const { colors, isDark } = useTheme();
     const { currentPlan, setCurrentPlan } = useAppStore();
     const [selectedTab, setSelectedTab] = React.useState<'Pro' | 'Elite'>(
         currentPlan === 'Elite' ? 'Elite' : 'Pro'
@@ -65,26 +67,26 @@ export function SubscriptionPlanModal({ isOpen, onClose }: SubscriptionPlanModal
                 </View>
 
                 {/* Title & Subtitle */}
-                <Text className="text-white text-3xl font-black mb-2 text-center">Obtén Scope Premium</Text>
-                <Text className="text-zinc-500 text-base text-center mb-8 px-4">
+                <Text style={{ color: colors.textPrimary }} className="text-3xl font-black mb-2 text-center">Obtén Scope Premium</Text>
+                <Text style={{ color: colors.textSecondary }} className="text-base text-center mb-8 px-4">
                     Sigue planeando con acceso ampliado
                 </Text>
 
                 {/* Tab Selector */}
-                <View className="flex-row bg-zinc-900/80 p-1.5 rounded-full mb-8 w-full">
+                <View style={{ backgroundColor: colors.surfaceHover }} className="flex-row p-1.5 rounded-full mb-8 w-full">
                     {PLANS.map((plan) => (
                         <TouchableOpacity
                             key={plan.id}
                             onPress={() => setSelectedTab(plan.id as any)}
                             className={cn(
                                 "flex-1 py-2.5 rounded-full items-center justify-center flex-row gap-2",
-                                selectedTab === plan.id ? "bg-white" : ""
+                                selectedTab === plan.id ? (isDark ? "bg-white" : "bg-black") : ""
                             )}
                         >
                             {selectedTab === plan.id && plan.icon}
                             <Text className={cn(
                                 "font-bold text-sm",
-                                selectedTab === plan.id ? "text-black" : "text-zinc-500"
+                                selectedTab === plan.id ? (isDark ? "text-black" : "text-white") : (isDark ? "text-zinc-500" : "text-zinc-400")
                             )}>
                                 {plan.name}
                             </Text>
@@ -93,12 +95,12 @@ export function SubscriptionPlanModal({ isOpen, onClose }: SubscriptionPlanModal
                 </View>
 
                 {/* Features Table */}
-                <View className="bg-[#1A1A1A] rounded-[32px] p-6 w-full border border-zinc-800/50 mb-10">
+                <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="rounded-[32px] p-6 w-full border mb-10">
                     {/* Table Header */}
                     <View className="flex-row items-center mb-6 px-1">
-                        <Text className="flex-1 text-zinc-500 font-bold uppercase tracking-widest text-[10px]">Características</Text>
+                        <Text style={{ color: colors.textSecondary }} className="flex-1 font-bold uppercase tracking-widest text-[10px]">Características</Text>
                         <View className="w-16 items-center">
-                            <Text className="text-zinc-600 font-bold text-[10px] uppercase">Free</Text>
+                            <Text style={{ color: colors.textMuted }} className="font-bold text-[10px] uppercase">Free</Text>
                         </View>
                         <View className="w-16 items-center">
                             <Text className={cn("font-bold text-[10px] uppercase", activePlanData.color)}>{activePlanData.name}</Text>
@@ -108,12 +110,12 @@ export function SubscriptionPlanModal({ isOpen, onClose }: SubscriptionPlanModal
                     {/* Table Body */}
                     <ScrollView showsVerticalScrollIndicator={false} className="max-h-[350px]">
                         {activePlanData.features.map((feature, index) => (
-                            <View key={index} className="flex-row items-center py-4 border-b border-zinc-800/30 px-1">
-                                <Text className="text-zinc-300 text-[13px] font-medium flex-1" numberOfLines={1}>{feature.label}</Text>
+                            <View key={index} style={{ borderBottomColor: colors.border }} className="flex-row items-center py-4 border-b px-1">
+                                <Text style={{ color: colors.textPrimary }} className="text-[13px] font-medium flex-1" numberOfLines={1}>{feature.label}</Text>
 
                                 {/* Free Column */}
                                 <View className="w-16 items-center">
-                                    <Text className="text-zinc-600 text-[11px] font-bold">{feature.free}</Text>
+                                    <Text style={{ color: colors.textSecondary }} className="text-[11px] font-bold">{feature.free}</Text>
                                 </View>
 
                                 {/* Premium Column */}
@@ -135,14 +137,15 @@ export function SubscriptionPlanModal({ isOpen, onClose }: SubscriptionPlanModal
                         setCurrentPlan(selectedTab as any);
                         onClose();
                     }}
-                    className="w-full bg-white h-16 rounded-full items-center justify-center mb-4 shadow-lg shadow-white/10"
+                    style={{ backgroundColor: colors.textPrimary }}
+                    className="w-full h-16 rounded-full items-center justify-center mb-4 shadow-lg shadow-black/10"
                 >
-                    <Text className="text-black font-black text-lg">
+                    <Text style={{ color: colors.background }} className="font-black text-lg">
                         {currentPlan === selectedTab ? 'Plan Actual' : `Mejorar el plan por $${activePlanData.price}`}
                     </Text>
                 </TouchableOpacity>
 
-                <Text className="text-zinc-600 text-[11px] text-center px-8 leading-4">
+                <Text style={{ color: colors.textMuted }} className="text-[11px] text-center px-8 leading-4">
                     Renovaciones automáticas mensuales. Cancela en cualquier momento.
                 </Text>
             </View>

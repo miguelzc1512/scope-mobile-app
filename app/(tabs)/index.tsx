@@ -16,24 +16,18 @@ import { SimulatorModal } from '../../components/simulator/SimulatorModal';
 import { UserSettingsModal } from '../../components/settings/UserSettingsModal';
 import { Settings, User, Eye, EyeOff, CreditCard as CreditCardIcon, Repeat, Archive, Wallet, ChevronDown, ChevronUp, Plus, Activity } from 'lucide-react-native';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
-import { useColorScheme } from 'nativewind';
-import { Colors } from '../../utils/theme';
+import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import * as Haptics from 'expo-haptics';
 import type { Commitment, CreditCard } from '../../types';
 
-const DUMMY_CARDS: CreditCard[] = [
-    { id: 'c1', alias: 'Amex Platinum', color: 'card-silver', icon: 'amex', last4Digits: '1004', userId: '1' },
-    { id: 'c2', alias: 'Santander', color: 'card-black-metal', icon: 'mastercard', last4Digits: '9211', userId: '1' },
-];
+
 
 export default function DashboardScreen() {
-    const { isGhostMode, toggleGhostMode, incomes, commitments, addCommitment, updateCommitment, deleteCommitment } = useAppStore();
-    const { colorScheme } = useColorScheme();
-    const isDark = colorScheme === 'dark';
-    const theme = isDark ? Colors.dark : Colors.light;
+    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, addCommitment, updateCommitment, deleteCommitment } = useAppStore();
+    const { colors, isDark } = useTheme();
     const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]);
 
     const [showAddModal, setShowAddModal] = useState(false);
@@ -90,26 +84,26 @@ export default function DashboardScreen() {
     };
 
     return (
-        <View className="flex-1 bg-background">
+        <View style={{ backgroundColor: colors.background }} className="flex-1">
             <View
                 style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
                 className="absolute top-0 left-0 right-0 z-10 flex-row items-center justify-between px-4 pb-4"
             >
                 <LiquidGlass
                     intensity={100}
-                    tint={"systemThinMaterialDark"}
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
                     className="flex-row items-center px-8 h-[64px]"
                 >
                     <View className="justify-center">
-                        <Text className="text-2xl font-extrabold text-primary tracking-tight leading-7">Este mes</Text>
-                        <Text className="text-[10px] text-secondary font-bold uppercase tracking-widest leading-3">{currentMonthYear}</Text>
+                        <Text style={{ color: colors.textPrimary }} className="text-2xl font-extrabold tracking-tight leading-7">Este mes</Text>
+                        <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest leading-3">{currentMonthYear}</Text>
                     </View>
                 </LiquidGlass>
 
                 <LiquidGlass
                     intensity={100}
-                    tint={"systemThinMaterialDark"}
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
                     className="flex-row items-center gap-6 rounded-full px-6 h-[64px]"
                 >
@@ -117,13 +111,13 @@ export default function DashboardScreen() {
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => toggleGhostMode()}
                     >
-                        {isGhostMode ? <EyeOff color={theme.textPrimary} size={20} /> : <Eye color={theme.textPrimary} size={20} />}
+                        {isGhostMode ? <EyeOff color={colors.textPrimary} size={20} /> : <Eye color={colors.textPrimary} size={20} />}
                     </TouchableOpacity>
                     <TouchableOpacity
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => setShowSettings(true)}
                     >
-                        <User color={theme.textPrimary} size={20} />
+                        <User color={colors.textPrimary} size={20} />
                     </TouchableOpacity>
                 </LiquidGlass>
             </View>
@@ -140,26 +134,27 @@ export default function DashboardScreen() {
                         <CommitmentRing progress={percentage} size={200} strokeWidth={16} />
 
                         <TouchableOpacity
-                            className="bg-surface-hover px-4 py-2 rounded-full mt-4 flex-row items-center gap-2 border border-borderShadow"
+                            className="bg-surface-hover px-4 py-2 rounded-full mt-4 flex-row items-center gap-2 border"
+                            style={{ borderColor: isDark ? '#FFFFFF' : '#000000' }}
                             onPress={() => {
                                 Haptics.selectionAsync();
                                 setShowSimulator(true);
                             }}
                         >
-                            <Activity size={14} color="#E0E0E0" />
-                            <Text className="text-[#E0E0E0] text-[10px] font-black uppercase tracking-widest">Simulador</Text>
+                            <Activity size={14} color={isDark ? '#FFFFFF' : '#000000'} />
+                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-widest">Simulador</Text>
                         </TouchableOpacity>
 
                         <View className="mt-6 flex-row w-full justify-between items-center px-2">
                             <View className="justify-center">
-                                <Text className="text-[10px] text-secondary uppercase font-black tracking-[2px] mb-1">Libre para Gastar</Text>
-                                <Text className="text-3xl font-black text-primary leading-none">
+                                <Text style={{ color: colors.textSecondary }} className="text-[10px] uppercase font-black tracking-[2px] mb-1">Libre para Gastar</Text>
+                                <Text style={{ color: colors.textPrimary }} className="text-3xl font-black leading-none">
                                     {formatCurrency(freeToSpend)}
                                 </Text>
                             </View>
                             <View className="items-end justify-center">
-                                <Text className="text-[10px] text-secondary uppercase font-black mb-1">Presupuesto</Text>
-                                <Text className="text-lg font-bold text-primary leading-none">{formatCurrency(totalIncome)}</Text>
+                                <Text style={{ color: colors.textSecondary }} className="text-[10px] uppercase font-black mb-1">Presupuesto</Text>
+                                <Text style={{ color: colors.textPrimary }} className="text-lg font-bold leading-none">{formatCurrency(totalIncome)}</Text>
                             </View>
                         </View>
 
@@ -170,32 +165,32 @@ export default function DashboardScreen() {
                                 setShowBreakdown(!showBreakdown);
                             }}
                             activeOpacity={0.7}
-                            className="w-full mt-6 py-3 border-t border-zinc-800/50 flex-row justify-between items-center px-2"
+                            className="w-full mt-6 py-3 border-t border-border flex-row justify-between items-center px-2"
                         >
-                            <Text className="text-[10px] text-gray-400 uppercase font-black tracking-widest">Desglose de Gastos</Text>
-                            {showBreakdown ? <ChevronUp size={16} color="#4B5563" /> : <ChevronDown size={16} color="#4B5563" />}
+                            <Text style={{ color: colors.textSecondary }} className="text-[10px] uppercase font-black tracking-widest">Desglose de Gastos</Text>
+                            {showBreakdown ? <ChevronUp size={16} color={colors.textMuted} /> : <ChevronDown size={16} color={colors.textMuted} />}
                         </TouchableOpacity>
 
                         {showBreakdown && (
                             <View className="w-full mt-4 pb-2 px-2">
                                 <View className="flex-row flex-wrap justify-between gap-y-6">
                                     <SummaryItem
-                                        icon={<CreditCardIcon size={14} color="#9CA3AF" />}
+                                        icon={<CreditCardIcon size={14} color={colors.textSecondary} />}
                                         label="Compromisos"
                                         value={debtTotal}
                                     />
                                     <SummaryItem
-                                        icon={<Repeat size={14} color="#9CA3AF" />}
+                                        icon={<Repeat size={14} color={colors.textSecondary} />}
                                         label="Suscripciones"
                                         value={subTotal}
                                     />
                                     <SummaryItem
-                                        icon={<Archive size={14} color="#9CA3AF" />}
+                                        icon={<Archive size={14} color={colors.textSecondary} />}
                                         label="Buckets"
                                         value={bucketsTotal}
                                     />
                                     <SummaryItem
-                                        icon={<Wallet size={14} color="#9CA3AF" />}
+                                        icon={<Wallet size={14} color={colors.textSecondary} />}
                                         label="Gastos Hub"
                                         value={hubTotal}
                                     />
@@ -210,8 +205,8 @@ export default function DashboardScreen() {
 
                 {/* Timeline Chart */}
                 <View className="mb-8">
-                    <Text className="text-xl font-bold text-primary mb-2 px-2 tracking-tight">Libertad Financiera</Text>
-                    <Text className="text-sm text-secondary mb-4 px-2">Proyección a 24 meses (Libre vs Deudas)</Text>
+                    <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-2 px-2 tracking-tight">Libertad Financiera</Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-sm mb-4 px-2">Proyección a 24 meses (Libre vs Deudas)</Text>
                     <Card className="border-0 bg-surface p-2">
                         <FinancialFreedomChart
                             commitments={commitments as any}
@@ -230,8 +225,8 @@ export default function DashboardScreen() {
                             }}
                         >
                             <View className="flex-row items-center justify-center gap-2">
-                                <Plus size={16} color={theme.textPrimary} />
-                                <Text className="text-primary font-bold text-xs uppercase tracking-wider">Compromiso</Text>
+                                <Plus size={16} color={colors.textPrimary} />
+                                <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-wider">Compromiso</Text>
                             </View>
                         </Button>
                         <Button
@@ -243,8 +238,8 @@ export default function DashboardScreen() {
                             }}
                         >
                             <View className="flex-row items-center justify-center gap-2">
-                                <Plus size={16} color={theme.textPrimary} />
-                                <Text className="text-primary font-bold text-xs uppercase tracking-wider">Suscripción</Text>
+                                <Plus size={16} color={colors.textPrimary} />
+                                <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-wider">Suscripción</Text>
                             </View>
                         </Button>
                     </View>
@@ -252,7 +247,7 @@ export default function DashboardScreen() {
 
                 {/* Dividir la lista en dos secciones */}
                 <View className="mb-8">
-                    <Text className="text-xl font-bold text-primary mb-4 px-2 tracking-tight">Compromisos Activos</Text>
+                    <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-4 px-2 tracking-tight">Compromisos Activos</Text>
                     {commitments.filter((c) => c.active && c.type !== 'subscription').length > 0 ? (
                         commitments
                             .filter((c) => c.active && c.type !== 'subscription')
@@ -260,7 +255,7 @@ export default function DashboardScreen() {
                                 <CommitmentItem
                                     key={commit.id}
                                     commitment={commit}
-                                    card={DUMMY_CARDS.find(card => card.id === commit.cardId)}
+                                    card={cards.find(card => card.id === commit.cardId)}
                                     onClick={() => handleItemClick(commit)}
                                 />
                             ))
@@ -270,7 +265,7 @@ export default function DashboardScreen() {
                 </View>
 
                 <View className="mb-12">
-                    <Text className="text-xl font-bold text-primary mb-4 px-2 tracking-tight">Suscripciones</Text>
+                    <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-4 px-2 tracking-tight">Suscripciones</Text>
                     {commitments.filter((c) => c.active && c.type === 'subscription').length > 0 ? (
                         commitments
                             .filter((c) => c.active && c.type === 'subscription')
@@ -278,7 +273,7 @@ export default function DashboardScreen() {
                                 <CommitmentItem
                                     key={commit.id}
                                     commitment={commit}
-                                    card={DUMMY_CARDS.find(card => card.id === commit.cardId)}
+                                    card={cards.find(card => card.id === commit.cardId)}
                                     onClick={() => handleItemClick(commit)}
                                 />
                             ))
@@ -297,7 +292,7 @@ export default function DashboardScreen() {
                     setEditingCommitment(null);
                 }}
                 onSubmit={handleAddCommitment}
-                cards={DUMMY_CARDS}
+                cards={cards}
                 initialData={editingCommitment?.type === 'debt' ? editingCommitment : null}
             />
 
@@ -308,7 +303,7 @@ export default function DashboardScreen() {
                     setEditingCommitment(null);
                 }}
                 onSubmit={handleAddCommitment}
-                cards={DUMMY_CARDS}
+                cards={cards}
                 initialData={editingCommitment?.type === 'subscription' ? editingCommitment : null}
             />
 
@@ -329,7 +324,7 @@ export default function DashboardScreen() {
                 isOpen={showDetailModal}
                 onClose={() => setShowDetailModal(false)}
                 commitment={selectedCommitment}
-                card={DUMMY_CARDS.find(c => c.id === selectedCommitment?.cardId)}
+                card={cards.find(c => c.id === selectedCommitment?.cardId)}
                 onEdit={handleEditCommitment}
                 onDelete={handleDeleteCommitment}
             />
@@ -338,19 +333,20 @@ export default function DashboardScreen() {
                 isOpen={showSettings}
                 onClose={() => setShowSettings(false)}
             />
-        </View>
+        </View >
     );
 }
 
 function SummaryItem({ icon, label, value }: { icon: any, label: string, value: number }) {
+    const { colors } = useTheme();
     return (
         <View style={{ width: '48%' }} className="flex-row items-center gap-3">
-            <View className="w-8 h-8 rounded-lg bg-surface border border-border items-center justify-center">
+            <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="w-8 h-8 rounded-lg border items-center justify-center">
                 {icon}
             </View>
             <View className="justify-center">
-                <Text className="text-[9px] text-secondary uppercase font-black tracking-wider mb-0.5" style={{ lineHeight: 10 }}>{label}</Text>
-                <Text className="text-sm font-bold text-primary" style={{ lineHeight: 16 }}>{formatCurrency(value)}</Text>
+                <Text style={{ color: colors.textSecondary, lineHeight: 10 }} className="text-[9px] uppercase font-black tracking-wider mb-0.5">{label}</Text>
+                <Text style={{ color: colors.textPrimary, lineHeight: 16 }} className="text-sm font-bold">{formatCurrency(value)}</Text>
             </View>
         </View>
     );

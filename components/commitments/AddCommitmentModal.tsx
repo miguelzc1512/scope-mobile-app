@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, StyleSheet, Platform } from 'react-native';
+import { useTheme } from '../../context/ThemeContext';
 import { Modal } from '../ui/Modal';
 import { CreditCard as CardIcon, Calendar, Info } from 'lucide-react-native';
 import type { Commitment, CreditCard } from '../../types';
@@ -13,6 +14,7 @@ interface AddCommitmentModalProps {
 }
 
 export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], initialData }: AddCommitmentModalProps) {
+    const { colors, isDark } = useTheme();
     const [name, setName] = useState('');
     const [totalAmount, setTotalAmount] = useState('');
     const [months, setMonths] = useState('');
@@ -89,44 +91,44 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
             ) : null}
 
             {/* Header Aesthetic Icon */}
-            <View style={s.iconHeader}>
+            <View style={[s.iconHeader, { backgroundColor: isDark ? 'rgba(39, 39, 42, 0.5)' : colors.surface, borderColor: colors.border }]}>
                 <View style={[s.iconCircle, { backgroundColor: 'rgba(59, 130, 246, 0.1)' }]}>
                     <CardIcon size={24} color="#3B82F6" />
                 </View>
-                <Text style={s.headerDesc}>Registra una compra a meses o una deuda fija.</Text>
+                <Text style={[s.headerDesc, { color: colors.textSecondary }]}>Registra una compra a meses o una deuda fija.</Text>
             </View>
 
             {/* Name */}
-            <Text style={s.label}>¿Qué compraste?</Text>
+            <Text style={[s.label, { color: colors.textSecondary }]}>¿Qué compraste?</Text>
             <TextInput
                 value={name}
                 onChangeText={setName}
                 placeholder="Ej. iPhone 16, MacBook, Vuelo..."
-                placeholderTextColor="#666"
-                style={s.input}
+                placeholderTextColor={isDark ? "#666" : "#A1A1AA"}
+                style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
             />
 
             <View style={{ flexDirection: 'row', gap: 12 }}>
                 <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Monto Total</Text>
+                    <Text style={[s.label, { color: colors.textSecondary }]}>Monto Total</Text>
                     <TextInput
                         value={totalAmount}
                         onChangeText={setTotalAmount}
                         placeholder="$0.00"
-                        placeholderTextColor="#666"
+                        placeholderTextColor={isDark ? "#666" : "#A1A1AA"}
                         keyboardType="decimal-pad"
-                        style={s.input}
+                        style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
                     />
                 </View>
                 <View style={{ width: 110 }}>
-                    <Text style={s.label}>Meses</Text>
+                    <Text style={[s.label, { color: colors.textSecondary }]}>Meses</Text>
                     <TextInput
                         value={months}
                         onChangeText={setMonths}
                         placeholder="12"
-                        placeholderTextColor="#666"
+                        placeholderTextColor={isDark ? "#666" : "#A1A1AA"}
                         keyboardType="number-pad"
-                        style={s.input}
+                        style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
                     />
                 </View>
             </View>
@@ -134,15 +136,23 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
             {/* Card Selector */}
             {cards.length > 0 && (
                 <View style={{ marginBottom: 20 }}>
-                    <Text style={s.label}>Tarjeta Vinculada</Text>
+                    <Text style={[s.label, { color: colors.textSecondary }]}>Tarjeta Vinculada</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                         {cards.map(c => (
                             <TouchableOpacity
                                 key={c.id}
                                 onPress={() => setSelectedCardId(selectedCardId === c.id ? '' : c.id)}
-                                style={[s.pill, selectedCardId === c.id && s.pillActive]}
+                                style={[
+                                    s.pill,
+                                    { backgroundColor: colors.surface, borderColor: colors.border },
+                                    selectedCardId === c.id && { backgroundColor: colors.textPrimary, borderColor: colors.textPrimary }
+                                ]}
                             >
-                                <Text style={[s.pillText, selectedCardId === c.id && s.pillTextActive]}>
+                                <Text style={[
+                                    s.pillText,
+                                    { color: colors.textSecondary },
+                                    selectedCardId === c.id && { color: colors.background }
+                                ]}>
                                     {c.alias}
                                 </Text>
                             </TouchableOpacity>
@@ -153,10 +163,10 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
 
             {/* Monthly Preview */}
             {monthlyPreview && (
-                <View style={s.preview}>
+                <View style={[s.preview, { backgroundColor: colors.surface, borderColor: colors.border }]}>
                     <View>
-                        <Text style={{ color: '#9CA3AF', fontSize: 12, textTransform: 'uppercase', fontWeight: 'bold' }}>Pago Mensual</Text>
-                        <Text style={{ color: '#E0E0E0', fontWeight: '900', fontSize: 24, marginTop: 2 }}>${monthlyPreview}</Text>
+                        <Text style={{ color: colors.textSecondary, fontSize: 10, textTransform: 'uppercase', fontWeight: 'bold' }}>Pago Mensual</Text>
+                        <Text style={{ color: colors.textPrimary, fontWeight: '900', fontSize: 24, marginTop: 2 }}>${monthlyPreview}</Text>
                     </View>
                     <Calendar size={20} color="#3B82F6" opacity={0.5} />
                 </View>
@@ -164,16 +174,20 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
 
             {/* Actions */}
             <View style={{ flexDirection: 'row', gap: 12, marginTop: 12 }}>
-                <TouchableOpacity onPress={handleClose} style={s.btnOutline}>
-                    <Text style={s.btnTextOutline}>Cancelar</Text>
+                <TouchableOpacity onPress={handleClose} style={[s.btnOutline, { borderColor: colors.border }]}>
+                    <Text style={[s.btnTextOutline, { color: colors.textSecondary }]}>Cancelar</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                     onPress={handleSubmit}
                     disabled={!name.trim() || loading}
-                    style={[s.btnPrimary, (!name.trim() || loading) && { opacity: 0.4 }]}
+                    style={[
+                        s.btnPrimary,
+                        { backgroundColor: colors.textPrimary },
+                        (!name.trim() || loading) && { opacity: 0.4 }
+                    ]}
                 >
-                    {loading ? <ActivityIndicator color="#000" /> : (
-                        <Text style={s.btnTextPrimary}>{initialData ? "Guardar Cambios" : "Guardar Compromiso"}</Text>
+                    {loading ? <ActivityIndicator color={colors.background} /> : (
+                        <Text style={[s.btnTextPrimary, { color: colors.background }]}>{initialData ? "Guardar Cambios" : "Guardar Compromiso"}</Text>
                     )}
                 </TouchableOpacity>
             </View>

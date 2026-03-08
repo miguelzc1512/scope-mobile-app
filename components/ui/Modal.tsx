@@ -13,8 +13,7 @@ import {
 } from 'react-native';
 import { X } from 'lucide-react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
-import { useColorScheme } from 'nativewind';
-import { Colors } from '../../utils/theme';
+import { useTheme } from '../../context/ThemeContext';
 import Animated, {
     useSharedValue,
     useAnimatedStyle,
@@ -43,9 +42,7 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
     const [visible, setVisible] = React.useState(isOpen);
     const opacity = useSharedValue(0);
     const translateY = useSharedValue(SCREEN_HEIGHT);
-    const { colorScheme } = useColorScheme();
-    const isDark = colorScheme === 'dark';
-    const theme = isDark ? Colors.dark : Colors.light;
+    const { isDark, colors: theme } = useTheme();
 
     const internalClose = () => {
         opacity.value = withTiming(0, { duration: 250 });

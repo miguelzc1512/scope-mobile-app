@@ -14,8 +14,7 @@ import { Plus, Users, ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Search } from 'l
 import { useState } from 'react';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
-import { useColorScheme } from 'nativewind';
-import { Colors } from '../../utils/theme';
+import { useTheme } from '../../context/ThemeContext';
 import { CreateGroupModal } from '../../components/hub/CreateGroupModal';
 import { AllGroupsModal } from '../../components/hub/AllGroupsModal';
 import { AddActionModal } from '../../components/hub/AddActionModal';
@@ -35,9 +34,7 @@ export default function HubScreen() {
     const router = useRouter();
     const { isGhostMode, toggleGhostMode } = useAppStore();
     const insets = useSafeAreaInsets();
-    const { colorScheme } = useColorScheme();
-    const isDark = colorScheme === 'dark';
-    const theme = isDark ? Colors.dark : Colors.light;
+    const { colors, isDark } = useTheme();
     const [groups, setGroups] = useState(MOCK_GROUPS);
     const [showSettleModal, setShowSettleModal] = useState(false);
     const [showReceivableModal, setShowReceivableModal] = useState(false);
@@ -64,7 +61,7 @@ export default function HubScreen() {
     };
 
     return (
-        <View className="flex-1 bg-background">
+        <View style={{ backgroundColor: colors.background }} className="flex-1">
 
             {/* Header Liquid Glass idéntico al Dashboard */}
             <View
@@ -74,16 +71,16 @@ export default function HubScreen() {
             >
                 <LiquidGlass
                     intensity={100}
-                    tint={"systemThinMaterialDark"}
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
-                    className="flex-row items-center px-8 h-[64px] gap-2"
+                    className="flex-row items-center px-8 h-[64px]"
                 >
-                    <Text className="text-2xl font-extrabold text-primary tracking-tight">The Hub</Text>
+                    <Text style={{ color: colors.textPrimary }} className="text-2xl font-extrabold tracking-tight">The Hub</Text>
                 </LiquidGlass>
 
                 <LiquidGlass
                     intensity={100}
-                    tint={"systemThinMaterialDark"}
+                    tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
                     className="flex-row items-center gap-6 rounded-full px-6 h-[64px]"
                 >
@@ -91,40 +88,44 @@ export default function HubScreen() {
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => toggleGhostMode()}
                     >
-                        {isGhostMode ? <EyeOff color={theme.textPrimary} size={20} /> : <Eye color={theme.textPrimary} size={20} />}
+                        {isGhostMode ? <EyeOff color={colors.textPrimary} size={20} /> : <Eye color={colors.textPrimary} size={20} />}
                     </TouchableOpacity>
                     <TouchableOpacity
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => setShowAddAction(true)}
                     >
-                        <Plus color={theme.textPrimary} size={20} />
+                        <Plus color={colors.textPrimary} size={20} />
                     </TouchableOpacity>
                 </LiquidGlass>
             </View>
 
             <ScrollView
-                contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 100, paddingTop: insets.top + 100 }}
+                contentContainerStyle={{ paddingBottom: 100, paddingTop: insets.top + 100 }}
                 showsVerticalScrollIndicator={false}
             >
-                {/* Contenido que estaba en ListHeaderComponent */}
-                <View className="mb-6">
+                {/* Contenido principal con padding horizontal personalizado */}
+                <View className="px-5">
                     {/* Grupos Activos - Modern Horizontal Scroll */}
                     <View className="mb-8">
                         <View className="flex-row justify-between items-center mb-5 px-1">
-                            <Text className="text-secondary font-black text-[10px] uppercase tracking-[2px]">Grupos Activos</Text>
+                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2px]">Grupos Activos</Text>
                             <TouchableOpacity onPress={() => setShowAllGroups(true)}>
-                                <Text className="text-primary font-bold text-[10px] uppercase tracking-wider">Ver Todos</Text>
+                                <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-bold uppercase tracking-wider">Ver Todos</Text>
                             </TouchableOpacity>
                         </View>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-2 px-2">
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            className="-mx-5 px-5"
+                        >
                             <TouchableOpacity
                                 className="items-center mr-6"
                                 onPress={() => setShowCreateModal(true)}
                             >
-                                <View className="w-16 h-16 rounded-full border-2 border-dashed border-zinc-800 items-center justify-center mb-2 bg-zinc-900/50">
-                                    <Plus color="#52525B" size={24} />
+                                <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="w-16 h-16 rounded-full border-2 border-dashed items-center justify-center mb-2">
+                                    <Plus color={colors.textMuted} size={24} />
                                 </View>
-                                <Text className="text-[10px] text-zinc-500 font-bold">NUEVO</Text>
+                                <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold">NUEVO</Text>
                             </TouchableOpacity>
 
                             {groups.map((group, i) => (
@@ -136,8 +137,8 @@ export default function HubScreen() {
                                         params: { name: group.name, type: group.type || 'Grupo', avatar: group.avatar }
                                     })}
                                 >
-                                    <View className="w-16 h-16 rounded-full border-2 border-zinc-800 p-0.5 mb-2">
-                                        <View className="w-full h-full rounded-full bg-zinc-900 overflow-hidden border border-zinc-700/50">
+                                    <View className="w-16 h-16 rounded-full border-2 border-border p-0.5 mb-2">
+                                        <View className="w-full h-full rounded-full bg-surface overflow-hidden border border-borderShadow">
                                             {group.avatar.startsWith('#') ? (
                                                 <View style={{ width: '100%', height: '100%', backgroundColor: group.avatar }} />
                                             ) : (
@@ -145,7 +146,7 @@ export default function HubScreen() {
                                             )}
                                         </View>
                                     </View>
-                                    <Text className="text-[10px] text-zinc-300 font-bold uppercase tracking-tighter">
+                                    <Text style={{ color: colors.textPrimary }} className="text-[10px] font-bold uppercase tracking-tighter">
                                         {group.name}
                                     </Text>
                                 </TouchableOpacity>
@@ -164,7 +165,7 @@ export default function HubScreen() {
                                 <View className="bg-rose-500/20 p-3 rounded-2xl mr-4">
                                     <ArrowDownLeft color="#F43F5E" size={20} />
                                 </View>
-                                <Text className="text-secondary font-black text-xs uppercase tracking-[3px]">Debes</Text>
+                                <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="font-black text-xs uppercase tracking-[3px]">Debes</Text>
                             </View>
                             <View className="flex-row items-baseline">
                                 <Text className="text-6xl font-black text-rose-400 tracking-tighter">
@@ -174,15 +175,17 @@ export default function HubScreen() {
                                     {isGhostMode ? '' : '.00'}
                                 </Text>
                             </View>
-                            <View className="mt-10 flex-row items-center justify-between border-t border-border pt-8">
-                                <View>
-                                    <Text className="text-secondary text-[10px] font-black uppercase tracking-[2px]">Saldo Pendiente</Text>
+                            <View className="mt-10 flex-row items-center justify-between border-t border-border pt-8 -mr-4">
+                                <View style={{ flex: 1, paddingRight: 8 }}>
+                                    <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[13px] font-black uppercase tracking-[1px]">Saldo Pendiente</Text>
                                 </View>
                                 <TouchableOpacity
-                                    className="bg-primary px-8 py-4 rounded-[20px] shadow-2xl"
+                                    activeOpacity={0.8}
+                                    style={{ backgroundColor: '#F43F5E' }}
+                                    className="px-5 py-4 rounded-[20px] shadow-2xl"
                                     onPress={() => handlePayPress(MOCK_GROUPS.length)}
                                 >
-                                    <Text className="text-background text-[10px] font-black uppercase tracking-[1px]">PAGAR AHORA</Text>
+                                    <Text style={{ color: 'white' }} className="text-[10px] font-black uppercase tracking-[1px]">PAGAR AHORA</Text>
                                 </TouchableOpacity>
                             </View>
                         </TouchableOpacity>
@@ -196,7 +199,7 @@ export default function HubScreen() {
                                 <View className="bg-emerald-500/20 p-3 rounded-2xl mr-4">
                                     <ArrowUpRight color="#10B981" size={20} />
                                 </View>
-                                <Text className="text-secondary font-black text-xs uppercase tracking-[3px]">Te deben</Text>
+                                <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="font-black text-xs uppercase tracking-[3px]">Te deben</Text>
                             </View>
                             <View className="flex-row items-baseline">
                                 <Text className="text-6xl font-black text-emerald-400 tracking-tighter">
@@ -206,19 +209,23 @@ export default function HubScreen() {
                                     {isGhostMode ? '' : '.00'}
                                 </Text>
                             </View>
-                            <View className="mt-10 flex-row items-center justify-between border-t border-border pt-8">
-                                <View>
-                                    <Text className="text-secondary text-[10px] font-black uppercase tracking-[2px]">Pendiente de cobro</Text>
+                            <View className="mt-10 flex-row items-center justify-between border-t border-border pt-8 -mr-4">
+                                <View style={{ flex: 1, paddingRight: 8 }}>
+                                    <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[13px] font-black uppercase tracking-[1px]">Pendiente de cobro</Text>
                                 </View>
-                                <View className="bg-emerald-500 px-8 py-4 rounded-[20px] shadow-2xl">
-                                    <Text className="text-black text-[10px] font-black uppercase tracking-[1px]">COBRAR</Text>
-                                </View>
+                                <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    className="bg-emerald-500 px-5 py-4 rounded-[20px] shadow-2xl"
+                                    onPress={() => setShowReceivableModal(true)}
+                                >
+                                    <Text className="text-white text-[10px] font-black uppercase tracking-[1px]">COBRAR</Text>
+                                </TouchableOpacity>
                             </View>
                         </TouchableOpacity>
                     </View>
-
                 </View>
             </ScrollView>
+
             <ReceivableModal
                 isOpen={showReceivableModal}
                 onClose={() => setShowReceivableModal(false)}

@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     network: { color: '#fff', fontWeight: 'bold', fontSize: 18, letterSpacing: 3, textShadowColor: 'rgba(0,0,0,0.7)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 4 },
     chip: { width: 44, height: 32, borderRadius: 6, backgroundColor: '#e8c84a', borderWidth: 1, borderColor: '#c9a832', marginTop: 12 },
     cardNumber: { color: '#fff', fontFamily: 'monospace', fontSize: 20, letterSpacing: 3, marginBottom: 8, textShadowColor: 'rgba(0,0,0,0.8)', textShadowOffset: { width: 0, height: 2 }, textShadowRadius: 3 },
-    label: { color: 'rgba(255,255,255,0.6)', fontSize: 10, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 2 },
+    label: { color: 'rgba(255,255,255,0.8)', fontSize: 10, textTransform: 'uppercase', letterSpacing: 1.5, marginBottom: 2 },
     alias: { color: '#fff', fontWeight: '600', fontSize: 14, textTransform: 'uppercase', letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.7)', textShadowOffset: { width: 0, height: 1.5 }, textShadowRadius: 2 },
     expiry: { color: '#fff', fontWeight: '600', fontFamily: 'monospace', fontSize: 14, textShadowColor: 'rgba(0,0,0,0.7)', textShadowOffset: { width: 0, height: 1.5 }, textShadowRadius: 2 },
 });

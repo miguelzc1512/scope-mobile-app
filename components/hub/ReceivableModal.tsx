@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, Image, StyleSheet } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { BlurView } from 'expo-blur';
 import { useRouter } from 'expo-router';
+import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
 
 interface GroupReceivable {
@@ -21,6 +22,7 @@ interface ReceivableModalProps {
 
 export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProps) {
     const router = useRouter();
+    const { colors, isDark } = useTheme();
 
     const handleGroupPress = (group: GroupReceivable) => {
         onClose();
@@ -36,7 +38,7 @@ export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProp
         <Modal isOpen={isOpen} onClose={onClose} title="Te Deben">
             {/* Total Summary */}
             <View style={ms.totalRow}>
-                <Text style={ms.totalLabel}>TOTAL POR COBRAR</Text>
+                <Text style={[ms.totalLabel, { color: isDark ? '#FFFFFF' : '#71717A' }]}>TOTAL POR COBRAR</Text>
                 <Text style={ms.totalAmount}>{formatCurrency(total)}</Text>
             </View>
 
@@ -49,14 +51,15 @@ export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProp
                     return (
                         <View key={group.id} style={[
                             ms.pillWrapper,
-                            !isColor && { borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.08)' }
+                            { backgroundColor: colors.surface },
+                            !isColor && { borderWidth: 1.5, borderColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)' }
                         ]}>
                             <TouchableOpacity
                                 activeOpacity={0.85}
                                 onPress={() => handleGroupPress(group)}
                                 style={ms.pillTouchable}
                             >
-                                {/* Background Layer */}
+                                {/* Background Layer moved inside content for better theme handling if needed */}
                                 {isColor ? (
                                     <View style={[
                                         StyleSheet.absoluteFill,
@@ -65,8 +68,8 @@ export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProp
                                 ) : (
                                     <View style={StyleSheet.absoluteFill}>
                                         <Image source={{ uri: group.avatar }} style={StyleSheet.absoluteFill} />
-                                        <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFill} />
-                                        <View style={ms.overlay} />
+                                        <BlurView intensity={20} tint={isDark ? "dark" : "light"} style={StyleSheet.absoluteFill} />
+                                        <View style={[ms.overlay, { backgroundColor: isDark ? 'rgba(0,0,0,0.3)' : 'rgba(255,255,255,0.1)' }]} />
                                     </View>
                                 )}
 
@@ -75,16 +78,16 @@ export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProp
                                     <View style={{ flex: 1 }}>
                                         <Text style={[
                                             ms.groupName,
-                                            isLight && { color: '#000000' }
+                                            { color: isLight ? '#000000' : (isColor ? '#FFFFFF' : colors.textPrimary) }
                                         ]} numberOfLines={1}>{group.name}</Text>
                                         <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
                                             <View style={[
                                                 ms.typeBadge,
-                                                isLight ? { backgroundColor: 'rgba(0,0,0,0.1)' } : { backgroundColor: 'rgba(255,255,255,0.2)' }
+                                                isLight ? { backgroundColor: 'rgba(0,0,0,0.1)' } : { backgroundColor: isDark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.05)' }
                                             ]}>
                                                 <Text style={[
                                                     ms.groupType,
-                                                    isLight && { color: '#000000' }
+                                                    { color: isLight ? '#000000' : (isColor ? '#FFFFFF' : colors.textSecondary) }
                                                 ]}>{group.type || 'Grupo'}</Text>
                                             </View>
                                         </View>
@@ -93,13 +96,13 @@ export function ReceivableModal({ isOpen, onClose, groups }: ReceivableModalProp
                                         ms.amountBadge,
                                         isLight
                                             ? { backgroundColor: 'rgba(0,0,0,0.15)', borderColor: 'rgba(0,0,0,0.1)' }
-                                            : { backgroundColor: 'rgba(255,255,255,0.1)', borderColor: 'rgba(255,255,255,0.1)' }
+                                            : { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', borderColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }
                                     ]}>
                                         <Text style={[
                                             ms.amountText,
                                             group.receivable === 0
-                                                ? { color: isLight ? '#000000' : '#FFFFFF' }
-                                                : isLight ? { color: '#000000' } : null
+                                                ? { color: isLight ? '#000000' : (isColor ? '#FFFFFF' : colors.textPrimary) }
+                                                : isLight ? { color: '#000000' } : (isColor ? { color: '#FFFFFF' } : null)
                                         ]}>{formatCurrency(group.receivable)}</Text>
                                     </View>
                                 </View>

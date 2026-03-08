@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import Animated, { useSharedValue, useAnimatedProps, withTiming, Easing } from 'react-native-reanimated';
+import { useTheme } from '../../context/ThemeContext';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 
@@ -12,6 +13,7 @@ interface CommitmentRingProps {
 }
 
 export function CommitmentRing({ progress, size = 160, strokeWidth = 12 }: CommitmentRingProps) {
+    const { colors, isDark } = useTheme();
     const radius = (size - strokeWidth) / 2;
     const circumference = radius * 2 * Math.PI;
 
@@ -44,7 +46,7 @@ export function CommitmentRing({ progress, size = 160, strokeWidth = 12 }: Commi
             <Svg width={size} height={size}>
                 {/* Background Track */}
                 <Circle
-                    stroke="#333333"
+                    stroke={isDark ? "#333333" : colors.border}
                     fill="none"
                     cx={size / 2}
                     cy={size / 2}
@@ -69,8 +71,8 @@ export function CommitmentRing({ progress, size = 160, strokeWidth = 12 }: Commi
             </Svg>
             {/* Inner Label */}
             <View style={[StyleSheet.absoluteFillObject, { alignItems: 'center', justifyContent: 'center' }]}>
-                <Text className="text-3xl font-bold text-[#E0E0E0]">{Math.round(progress)}%</Text>
-                <Text className="text-xs text-gray-400 font-medium">COMPROMETIDO</Text>
+                <Text style={{ color: colors.textPrimary }} className="text-3xl font-bold">{Math.round(progress)}%</Text>
+                <Text style={{ color: colors.textMuted }} className="text-xs font-medium uppercase tracking-tight">COMPROMETIDO</Text>
             </View>
         </View>
     );

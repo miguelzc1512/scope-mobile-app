@@ -12,9 +12,13 @@ import {
     ChevronRight,
     CreditCard,
     UserCircle,
+    Sun,
+    Moon,
+    Smartphone,
 } from 'lucide-react-native';
 
 import { useAppStore, getTotalIncome } from '../../store/appStore';
+import { useTheme, ThemePreference } from '../../context/ThemeContext';
 
 import { IncomeManagerModal } from './IncomeManagerModal';
 import { SubscriptionPlanModal } from './SubscriptionPlanModal';
@@ -25,8 +29,15 @@ interface UserSettingsModalProps {
     onClose: () => void;
 }
 
+const THEME_OPTIONS: { key: ThemePreference; label: string; icon: typeof Sun }[] = [
+    { key: 'light', label: 'Claro', icon: Sun },
+    { key: 'dark', label: 'Oscuro', icon: Moon },
+    { key: 'system', label: 'Sistema', icon: Smartphone },
+];
+
 export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
     const { isGhostMode, toggleGhostMode, language, setLanguage, incomes, currentPlan } = useAppStore();
+    const { preference, setPreference, colors, isDark } = useTheme();
     const [isIncomeModalOpen, setIsIncomeModalOpen] = React.useState(false);
     const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = React.useState(false);
 
@@ -38,92 +49,152 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
 
                 {/* User Info Section */}
                 <View className="items-center py-6">
-                    <View className="w-20 h-20 rounded-full bg-zinc-800 items-center justify-center border-2 border-zinc-700 mb-3">
-                        <UserCircle size={48} color="#E0E0E0" />
+                    <View className="w-20 h-20 rounded-full items-center justify-center border-2 mb-3"
+                        style={{ backgroundColor: colors.surfaceHover, borderColor: colors.border }}>
+                        <UserCircle size={48} color={colors.textPrimary} />
                     </View>
-                    <Text className="text-white text-xl font-bold">Miguel Z.</Text>
-                    <Text className="text-zinc-500 text-sm">miguel@scope.app</Text>
+                    <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">Miguel Z.</Text>
+                    <Text style={{ color: colors.textMuted }} className="text-sm">miguel@scope.app</Text>
                 </View>
 
                 {/* Account Settings */}
                 <View>
-                    <Text className="text-zinc-500 text-[10px] font-bold uppercase tracking-widest mb-4 ml-2">Cuenta y Privacidad</Text>
+                    <Text style={{ color: colors.textMuted }} className="text-[10px] font-bold uppercase tracking-widest mb-4 ml-2">Cuenta y Privacidad</Text>
 
-                    <View className="bg-[#1A1A1A] rounded-[24px] overflow-hidden border border-zinc-800">
+                    <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="rounded-[24px] overflow-hidden border">
                         {/* Ghost Mode Toggle */}
                         <View className="flex-row items-center justify-between p-4">
                             <View className="flex-row items-center">
-                                <View className="p-2 bg-zinc-800 rounded-xl mr-3">
-                                    <Shield size={18} color="#E0E0E0" />
+                                <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-xl mr-3">
+                                    <Shield size={18} color={colors.textPrimary} />
                                 </View>
                                 <View>
-                                    <Text className="text-white font-medium">Ghost Mode</Text>
-                                    <Text className="text-zinc-500 text-[10px]">Ocultar montos sensibles</Text>
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Ghost Mode</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Ocultar montos sensibles</Text>
                                 </View>
                             </View>
                             <Switch
                                 value={isGhostMode}
                                 onValueChange={toggleGhostMode}
-                                trackColor={{ false: '#333', true: '#E0E0E0' }}
-                                thumbColor={isGhostMode ? '#000' : '#888'}
+                                trackColor={{ false: colors.border, true: colors.textPrimary }}
+                                thumbColor={isGhostMode ? colors.background : colors.textMuted}
                             />
                         </View>
 
                         {/* Subscription Plan */}
                         <TouchableOpacity
-                            className="flex-row items-center justify-between p-4 border-t border-zinc-800/50"
+                            className="flex-row items-center justify-between p-4"
+                            style={{ borderTopWidth: 1, borderTopColor: colors.border }}
                             onPress={() => setIsSubscriptionModalOpen(true)}
                         >
                             <View className="flex-row items-center">
-                                <View className="p-2 bg-zinc-800 rounded-xl mr-3">
-                                    <CreditCard size={18} color="#E0E0E0" />
+                                <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-xl mr-3">
+                                    <CreditCard size={18} color={colors.textPrimary} />
                                 </View>
                                 <View>
-                                    <Text className="text-white font-medium">Plan de Suscripción</Text>
-                                    <Text className="text-zinc-500 text-[10px]">{currentPlan}</Text>
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Plan de Suscripción</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">{currentPlan}</Text>
                                 </View>
                             </View>
-                            <ChevronRight size={16} color="#444" />
+                            <ChevronRight size={16} color={colors.textMuted} />
                         </TouchableOpacity>
                     </View>
                 </View>
 
                 {/* Preferences */}
                 <View className="mt-6">
-                    <Text className="text-zinc-500 text-[10px] font-bold uppercase tracking-widest mb-4 ml-2">Preferencias</Text>
+                    <Text style={{ color: colors.textMuted }} className="text-[10px] font-bold uppercase tracking-widest mb-4 ml-2">Preferencias</Text>
 
-                    <View className="bg-[#1A1A1A] rounded-[24px] overflow-hidden border border-zinc-800">
+                    <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="rounded-[24px] overflow-hidden border">
+
+                        {/* ════ Appearance / Theme Selector ════ */}
+                        <View className="p-4">
+                            <View className="flex-row items-center mb-3">
+                                <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-xl mr-3">
+                                    <Sun size={18} color={colors.textPrimary} />
+                                </View>
+                                <Text style={{ color: colors.textPrimary }} className="font-medium">Apariencia</Text>
+                            </View>
+
+                            {/* Segmented Control */}
+                            <View
+                                style={{ backgroundColor: colors.background, borderColor: colors.border }}
+                                className="flex-row rounded-2xl p-1 border"
+                            >
+                                {THEME_OPTIONS.map(({ key, label, icon: Icon }) => {
+                                    const isActive = preference === key;
+                                    return (
+                                        <TouchableOpacity
+                                            key={key}
+                                            onPress={() => setPreference(key)}
+                                            style={[
+                                                {
+                                                    flex: 1,
+                                                    paddingVertical: 10,
+                                                    borderRadius: 14,
+                                                    alignItems: 'center',
+                                                    justifyContent: 'center',
+                                                    flexDirection: 'row',
+                                                    gap: 6,
+                                                },
+                                                isActive && {
+                                                    backgroundColor: colors.textPrimary,
+                                                },
+                                            ]}
+                                            activeOpacity={0.7}
+                                        >
+                                            <Icon
+                                                size={14}
+                                                color={isActive ? colors.background : colors.textMuted}
+                                            />
+                                            <Text
+                                                style={{
+                                                    color: isActive ? colors.background : colors.textMuted,
+                                                    fontSize: 13,
+                                                    fontWeight: isActive ? '700' : '500',
+                                                }}
+                                            >
+                                                {label}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        </View>
+
                         {/* Income Manager */}
                         <TouchableOpacity
-                            className="flex-row items-center justify-between p-4 border-b border-zinc-800/50"
+                            className="flex-row items-center justify-between p-4"
+                            style={{ borderTopWidth: 1, borderTopColor: colors.border }}
                             onPress={() => setIsIncomeModalOpen(true)}
                         >
                             <View className="flex-row items-center">
-                                <View className="p-2 bg-zinc-800 rounded-xl mr-3">
-                                    <DollarSign size={18} color="#E0E0E0" />
+                                <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-xl mr-3">
+                                    <DollarSign size={18} color={colors.textPrimary} />
                                 </View>
                                 <View>
-                                    <Text className="text-white font-medium">Income Manager</Text>
-                                    <Text className="text-zinc-500 text-[10px]">Total: {formatCurrency(totalIncome)} ({incomes.length})</Text>
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Income Manager</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Total: {formatCurrency(totalIncome)} ({incomes.length})</Text>
                                 </View>
                             </View>
-                            <ChevronRight size={16} color="#444" />
+                            <ChevronRight size={16} color={colors.textMuted} />
                         </TouchableOpacity>
 
                         {/* Language */}
                         <TouchableOpacity
                             className="flex-row items-center justify-between p-4"
+                            style={{ borderTopWidth: 1, borderTopColor: colors.border }}
                             onPress={() => setLanguage(language === 'es' ? 'en' : 'es')}
                         >
                             <View className="flex-row items-center">
-                                <View className="p-2 bg-zinc-800 rounded-xl mr-3">
-                                    <Globe size={18} color="#E0E0E0" />
+                                <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-xl mr-3">
+                                    <Globe size={18} color={colors.textPrimary} />
                                 </View>
-                                <Text className="text-white font-medium">Idioma</Text>
+                                <Text style={{ color: colors.textPrimary }} className="font-medium">Idioma</Text>
                             </View>
                             <View className="flex-row items-center">
-                                <Text className="text-zinc-500 text-sm mr-2">{language === 'es' ? 'Español' : 'English'}</Text>
-                                <ChevronRight size={16} color="#444" />
+                                <Text style={{ color: colors.textMuted }} className="text-sm mr-2">{language === 'es' ? 'Español' : 'English'}</Text>
+                                <ChevronRight size={16} color={colors.textMuted} />
                             </View>
                         </TouchableOpacity>
                     </View>
@@ -136,7 +207,8 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                 </TouchableOpacity>
 
                 <Button
-                    className="w-full h-14 bg-zinc-800 mb-10"
+                    className="w-full h-14 mb-10"
+                    style={{ backgroundColor: colors.surfaceHover }}
                     variant="secondary"
                     onPress={onClose}
                     label="Volver"
@@ -156,3 +228,4 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
         </Modal>
     );
 }
+

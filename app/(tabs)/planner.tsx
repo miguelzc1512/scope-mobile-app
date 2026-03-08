@@ -2,11 +2,10 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { View, Text, ScrollView, Platform, TouchableOpacity, TextInput, KeyboardAvoidingView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card, CardContent } from '../../components/ui/Card';
-import { Plus, Eye, EyeOff, TrendingUp, ChevronRight, Calculator, Trophy, Flame, Info, DollarSign } from 'lucide-react-native';
+import { Plus, Eye, EyeOff, TrendingUp, TrendingDown, ChevronRight, ChevronUp, ChevronDown, Calculator, Trophy, Flame, Info, DollarSign, Target, CreditCard as CardIcon } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
-import { useColorScheme } from 'nativewind';
-import { Colors } from '../../utils/theme';
+import { useTheme } from '../../context/ThemeContext';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 import * as Haptics from 'expo-haptics';
 import { cn } from '../../utils/cn';
@@ -14,15 +13,14 @@ import { Commitment, Bucket } from '../../types';
 import { AddBucketModal } from '../../components/commitments/AddBucketModal';
 
 export default function PlannerScreen() {
-    const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets } = useAppStore();
-    const { colorScheme } = useColorScheme();
-    const isDark = colorScheme === 'dark';
-    const theme = isDark ? Colors.dark : Colors.light;
+    const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets, cards } = useAppStore();
+    const { colors, isDark } = useTheme();
     const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]);
     const insets = useSafeAreaInsets();
     const [activeTab, setActiveTab] = useState<'strategy' | 'buckets'>('strategy');
     const [strategy, setStrategy] = useState<'snowball' | 'avalanche'>('snowball');
     const [showAddBucket, setShowAddBucket] = useState(false);
+    const [editingBucket, setEditingBucket] = useState<Bucket | null>(null);
 
     // Simulator State
     const [selectedDebtId, setSelectedDebtId] = useState<string | null>(null);
@@ -50,15 +48,44 @@ export default function PlannerScreen() {
 
     // Payoff Math
     const calculatePayoff = (debt: Commitment, extra: number) => {
-        if (!debt || debt.monthlyAmount <= 0) return { months: 0 };
+        if (!debt || debt.monthlyAmount <= 0) return { months: 0, totalPaid: 0, totalInterest: 0 };
         const balance = debt.totalAmount || 0;
-        const months = Math.ceil(Math.max(0, balance - extra) / debt.monthlyAmount);
-        return { months };
+
+        // Find linked card for APR
+        const card = cards.find(c => c.id === debt.cardId);
+        const annualRate = card?.interestRate || debt.interestRate || 0;
+
+        if (annualRate <= 0) {
+            const months = Math.ceil(Math.max(0, balance - extra) / debt.monthlyAmount);
+            return { months, totalPaid: balance, totalInterest: 0 };
+        }
+
+        const monthlyRate = annualRate / 100 / 12;
+        const monthlyPayment = debt.monthlyAmount + extra;
+
+        let remainingBalance = balance;
+        let months = 0;
+        let totalInterest = 0;
+
+        // Simple amortization loop for projection
+        while (remainingBalance > 0 && months < 360) { // Cap at 30 years
+            const interest = remainingBalance * monthlyRate;
+            totalInterest += interest;
+            remainingBalance = remainingBalance + interest - monthlyPayment;
+            months++;
+        }
+
+        return {
+            months,
+            totalPaid: balance + totalInterest,
+            totalInterest,
+            annualRate
+        };
     };
 
-    const currentStats = selectedDebt ? calculatePayoff(selectedDebt, 0) : { months: 0 };
+    const currentStats = selectedDebt ? calculatePayoff(selectedDebt, 0) : { months: 0, totalPaid: 0, annualRate: 0 };
     const extraNum = parseFloat(extraPayment) || 0;
-    const acceleratedStats = selectedDebt ? calculatePayoff(selectedDebt, extraNum) : { months: 0 };
+    const acceleratedStats = selectedDebt ? calculatePayoff(selectedDebt, extraNum) : { months: 0, totalPaid: 0, annualRate: 0 };
     const monthsSaved = Math.max(0, currentStats.months - acceleratedStats.months);
 
     // Buckets Math
@@ -66,12 +93,21 @@ export default function PlannerScreen() {
     const freeToSpend = Math.max(0, totalIncome - fixedCosts);
     const totalAllocatedPercent = buckets.reduce((acc, b) => acc + b.percentage, 0);
 
-    const handleAddBucket = (newBucket: { name: string; percentage: number; color: string }) => {
-        const bucketWithId: Bucket = {
-            ...newBucket,
-            id: `b${Date.now()}`
-        };
-        setBuckets([...buckets, bucketWithId]);
+    const handleAddBucket = (newBucket: { id?: string; name: string; percentage: number; color: string }) => {
+        if (newBucket.id) {
+            // Update existing
+            const updatedBuckets = buckets.map(b => b.id === newBucket.id ? { ...b, ...newBucket } : b);
+            updateBucket(newBucket.id, { name: newBucket.name, percentage: newBucket.percentage, color: newBucket.color });
+            setBuckets(updatedBuckets as Bucket[]);
+        } else {
+            // Create new
+            const bucketWithId: Bucket = {
+                ...newBucket,
+                id: `b${Date.now()}`
+            } as Bucket;
+            setBuckets([...buckets, bucketWithId]);
+        }
+        setEditingBucket(null);
     };
 
     return (
@@ -80,7 +116,7 @@ export default function PlannerScreen() {
             className="flex-1 bg-background"
             keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
         >
-            <View className="flex-1 bg-background">
+            <View style={{ backgroundColor: colors.background }} className="flex-1">
                 {/* Header */}
                 <View
                     style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
@@ -88,28 +124,28 @@ export default function PlannerScreen() {
                 >
                     <LiquidGlass
                         intensity={100}
-                        tint={"systemThinMaterialDark"}
+                        tint={isDark ? "systemThinMaterialDark" : "light"}
                         borderRadius={32}
                         className="flex-row items-center px-8 h-[64px]"
                     >
-                        <Text className="text-2xl font-extrabold text-primary tracking-tight">Planner</Text>
+                        <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-2xl font-extrabold tracking-tight">Planner</Text>
                     </LiquidGlass>
 
                     <LiquidGlass
                         intensity={100}
-                        tint={"systemThinMaterialDark"}
+                        tint={isDark ? "systemThinMaterialDark" : "light"}
                         borderRadius={32}
-                        className="flex-row items-center gap-6 px-6 h-[64px]"
+                        className="flex-row items-center gap-6 rounded-full px-6 h-[64px]"
                     >
                         <TouchableOpacity className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center" onPress={() => toggleGhostMode()}>
-                            {isGhostMode ? <EyeOff color={theme.textPrimary} size={20} /> : <Eye color={theme.textPrimary} size={20} />}
+                            {isGhostMode ? <EyeOff color={colors.textPrimary} size={20} /> : <Eye color={colors.textPrimary} size={20} />}
                         </TouchableOpacity>
                         {activeTab === 'buckets' && (
                             <TouchableOpacity
                                 onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowAddBucket(true); }}
                                 className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                             >
-                                <Plus color={theme.textPrimary} size={20} />
+                                <Plus color={colors.textPrimary} size={20} />
                             </TouchableOpacity>
                         )}
                     </LiquidGlass>
@@ -117,18 +153,46 @@ export default function PlannerScreen() {
 
                 <ScrollView className="flex-1 px-4" showsVerticalScrollIndicator={false} keyboardDismissMode="on-drag" contentContainerStyle={{ paddingTop: insets.top + 100, paddingBottom: 120 }}>
                     {/* Tabs */}
-                    <View className="flex-row mb-6 gap-2 bg-surface p-1.5 rounded-[24px] border border-border">
+                    <View style={{ backgroundColor: isDark ? '#09090B' : '#F4F4F5', borderColor: isDark ? '#18181B' : '#E4E4E7' }} className="flex-row mb-6 gap-2 p-1.5 rounded-[24px] border">
                         <TouchableOpacity
                             onPress={() => { Haptics.selectionAsync(); setActiveTab('strategy'); }}
-                            className={`flex-1 py-3 items-center rounded-2xl ${activeTab === 'strategy' ? 'bg-primary' : 'bg-transparent'}`}
+                            style={{
+                                backgroundColor: activeTab === 'strategy'
+                                    ? (isDark ? '#FFFFFF' : '#000000')
+                                    : 'transparent'
+                            }}
+                            className="flex-1 py-3 items-center rounded-2xl"
                         >
-                            <Text className={`font-bold text-xs uppercase tracking-widest ${activeTab === 'strategy' ? 'text-background' : 'text-secondary'}`}>Estrategia</Text>
+                            <Text
+                                style={{
+                                    color: activeTab === 'strategy'
+                                        ? (isDark ? '#000000' : '#FFFFFF')
+                                        : (isDark ? '#52525B' : '#71717A')
+                                }}
+                                className="font-bold text-xs uppercase tracking-widest"
+                            >
+                                Estrategia
+                            </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                             onPress={() => { Haptics.selectionAsync(); setActiveTab('buckets'); }}
-                            className={`flex-1 py-3 items-center rounded-2xl ${activeTab === 'buckets' ? 'bg-primary' : 'bg-transparent'}`}
+                            style={{
+                                backgroundColor: activeTab === 'buckets'
+                                    ? (isDark ? '#FFFFFF' : '#000000')
+                                    : 'transparent'
+                            }}
+                            className="flex-1 py-3 items-center rounded-2xl"
                         >
-                            <Text className={`font-bold text-xs uppercase tracking-widest ${activeTab === 'buckets' ? 'text-background' : 'text-secondary'}`}>Buckets</Text>
+                            <Text
+                                style={{
+                                    color: activeTab === 'buckets'
+                                        ? (isDark ? '#000000' : '#FFFFFF')
+                                        : (isDark ? '#52525B' : '#71717A')
+                                }}
+                                className="font-bold text-xs uppercase tracking-widest"
+                            >
+                                Buckets
+                            </Text>
                         </TouchableOpacity>
                     </View>
 
@@ -138,51 +202,117 @@ export default function PlannerScreen() {
                             <View className="flex-row gap-2 mb-8">
                                 <TouchableOpacity
                                     onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStrategy('snowball'); }}
-                                    className={cn("flex-1 py-4 rounded-3xl border items-center justify-center gap-2", strategy === 'snowball' ? "bg-primary border-primary" : "bg-transparent border-border")}
+                                    style={{
+                                        backgroundColor: strategy === 'snowball'
+                                            ? (isDark ? '#FFFFFF' : '#000000')
+                                            : (isDark ? '#09090B' : 'transparent'),
+                                        borderColor: isDark ? (strategy === 'snowball' ? '#FFFFFF' : '#18181B') : '#E4E4E7'
+                                    }}
+                                    className="flex-1 py-4 rounded-3xl border items-center justify-center gap-2"
                                 >
-                                    <Trophy size={18} color={strategy === 'snowball' ? theme.background : theme.textSecondary} />
-                                    <Text className={cn("font-black text-[10px] uppercase tracking-widest", strategy === 'snowball' ? "text-background" : "text-secondary")}>Snowball</Text>
+                                    <Trophy
+                                        size={18}
+                                        color={strategy === 'snowball'
+                                            ? (isDark ? '#000000' : '#FFFFFF')
+                                            : (isDark ? '#52525B' : '#71717A')}
+                                    />
+                                    <Text
+                                        style={{
+                                            color: strategy === 'snowball'
+                                                ? (isDark ? '#000000' : '#FFFFFF')
+                                                : (isDark ? '#52525B' : '#71717A')
+                                        }}
+                                        className="font-black text-[10px] uppercase tracking-widest"
+                                    >
+                                        Snowball
+                                    </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                     onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStrategy('avalanche'); }}
-                                    className={cn("flex-1 py-4 rounded-3xl border items-center justify-center gap-2", strategy === 'avalanche' ? "bg-primary border-primary" : "bg-transparent border-border")}
+                                    style={{
+                                        backgroundColor: strategy === 'avalanche'
+                                            ? (isDark ? '#FFFFFF' : '#000000')
+                                            : (isDark ? '#09090B' : 'transparent'),
+                                        borderColor: isDark ? (strategy === 'avalanche' ? '#FFFFFF' : '#18181B') : '#E4E4E7'
+                                    }}
+                                    className="flex-1 py-4 rounded-3xl border items-center justify-center gap-2"
                                 >
-                                    <Flame size={18} color={strategy === 'avalanche' ? theme.background : theme.textSecondary} />
-                                    <Text className={cn("font-black text-[10px] uppercase tracking-widest", strategy === 'avalanche' ? "text-background" : "text-secondary")}>Avalanche</Text>
+                                    <Flame
+                                        size={18}
+                                        color={strategy === 'avalanche'
+                                            ? (isDark ? '#000000' : '#FFFFFF')
+                                            : (isDark ? '#52525B' : '#71717A')}
+                                    />
+                                    <Text
+                                        style={{
+                                            color: strategy === 'avalanche'
+                                                ? (isDark ? '#000000' : '#FFFFFF')
+                                                : (isDark ? '#52525B' : '#71717A')
+                                        }}
+                                        className="font-black text-[10px] uppercase tracking-widest"
+                                    >
+                                        Avalanche
+                                    </Text>
                                 </TouchableOpacity>
                             </View>
 
                             {/* Debt List */}
-                            <Text className="text-[10px] font-black text-secondary uppercase tracking-widest mb-4 ml-2">Orden de Pago Recomendado</Text>
+                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-widest mb-4 ml-2">Orden de Pago Recomendado</Text>
                             {sortedDebts.map((debt, i) => {
                                 const isSelected = selectedDebtId === debt.id;
+                                const payoff = calculatePayoff(debt, 0);
+                                const card = cards.find(c => c.id === debt.cardId);
+                                const annualRate = card?.interestRate || debt.interestRate || 0;
+
                                 return (
                                     <TouchableOpacity
                                         key={debt.id}
                                         onPress={() => { Haptics.selectionAsync(); setSelectedDebtId(debt.id || null); }}
                                         activeOpacity={0.9}
                                     >
-                                        <Card className={cn("border-0 mb-3 overflow-hidden", isSelected ? "bg-primary" : "bg-surface")}>
-                                            <CardContent className="p-5 flex-row items-center justify-between">
-                                                <View className="flex-row items-center flex-1">
-                                                    <View className={cn("w-10 h-10 rounded-full items-center justify-center mr-4", isSelected ? "bg-background" : "bg-surface-hover")}>
-                                                        <Text className={cn("font-black", isSelected ? "text-primary" : "text-secondary")}>{i + 1}</Text>
+                                        <Card
+                                            style={{ backgroundColor: isSelected ? (isDark ? '#FFFFFF' : '#000000') : (isDark ? '#18181B' : '#F4F4F5') }}
+                                            className="border-0 mb-3 overflow-hidden"
+                                        >
+                                            <CardContent className="p-5 flex-row items-center">
+                                                {/* Left: Circular Index */}
+                                                <View style={{ backgroundColor: isDark ? '#000000' : '#FFFFFF' }} className="w-12 h-12 rounded-full items-center justify-center mr-4 border border-border">
+                                                    <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="font-black text-lg">{i + 1}</Text>
+                                                </View>
+
+                                                {/* Center: Details */}
+                                                <View className="flex-1">
+                                                    <View className="flex-row items-center mb-1">
+                                                        <Text style={{ color: isSelected ? (isDark ? '#000000' : '#FFFFFF') : (isDark ? '#FFFFFF' : '#000000') }} className="font-black text-base">{debt.name.toLowerCase()}</Text>
                                                     </View>
-                                                    <View>
-                                                        <View className="flex-row items-center">
-                                                            <Text className={cn("font-black text-base", isSelected ? "text-background" : "text-primary")}>{debt.name}</Text>
-                                                            {i === 0 && (
-                                                                <View className={cn("ml-2 px-2 py-0.5 rounded-full", isSelected ? "bg-background/20" : "bg-emerald-500/20")}>
-                                                                    <Text className={cn("text-[8px] font-black uppercase tracking-tighter", isSelected ? "text-background" : "text-emerald-500")}>Pagar Primero</Text>
-                                                                </View>
-                                                            )}
-                                                        </View>
-                                                        <Text className={cn("text-[11px] font-bold mt-0.5", isSelected ? "text-background/60" : "text-secondary")}>
-                                                            APR: {debt.interestRate}% • Balance: {formatCurrency(debt.totalAmount || 0)}
+
+                                                    <Text style={{ color: isSelected ? (isDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.6)') : (isDark ? '#A1A1AA' : '#71717A') }} className="text-xs font-medium">
+                                                        Saldo: {formatCurrency(debt.totalAmount || 0)} • Tasa anual: {annualRate}%
+                                                    </Text>
+
+                                                    <View className="flex-row items-center mt-1">
+                                                        <Text className="text-orange-500 text-xs font-bold">
+                                                            Costo Real: {formatCurrency(payoff.totalPaid)}
                                                         </Text>
+                                                        {payoff.totalInterest > 0 && (
+                                                            <Text className="text-orange-500/60 text-[10px] ml-1 font-bold">
+                                                                (+{formatCurrency(payoff.totalInterest)} interés)
+                                                            </Text>
+                                                        )}
                                                     </View>
                                                 </View>
-                                                <ChevronRight size={18} color={isSelected ? theme.background : theme.border} />
+
+                                                {/* Right: Payment Amount */}
+                                                <View className="items-end ml-2">
+                                                    {i === 0 && (
+                                                        <View className="mb-1 px-2 py-0.5 rounded-full bg-emerald-500/20">
+                                                            <Text className="text-emerald-500 text-[8px] font-black uppercase tracking-tighter">RECOMENDADO</Text>
+                                                        </View>
+                                                    )}
+                                                    <Text style={{ color: isSelected ? (isDark ? '#000000' : '#FFFFFF') : (isDark ? '#FFFFFF' : '#000000') }} className="font-black text-lg">
+                                                        {formatCurrency(debt.monthlyAmount)}
+                                                    </Text>
+                                                </View>
                                             </CardContent>
                                         </Card>
                                     </TouchableOpacity>
@@ -191,50 +321,74 @@ export default function PlannerScreen() {
 
                             {/* Simulator Block */}
                             {selectedDebt && (
-                                <Card className="bg-emerald-950/20 border border-emerald-900/30 mt-6 rounded-[32px]">
-                                    <CardContent className="p-6">
-                                        <View className="flex-row items-center gap-4 mb-6">
-                                            <View className="bg-emerald-500/20 p-3 rounded-2xl">
-                                                <Calculator color="#34d399" size={24} />
+                                <Card className="bg-emerald-500/10 border border-emerald-500/20 mt-8 rounded-[32px] overflow-hidden">
+                                    <CardContent className="p-8">
+                                        <View className="flex-row items-center gap-4 mb-8">
+                                            <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="w-12 h-12 rounded-full items-center justify-center border border-emerald-500/10">
+                                                <Target color="#10B981" size={24} />
                                             </View>
                                             <View>
-                                                <Text className="text-emerald-400 font-black text-sm uppercase tracking-widest">Simulador: {selectedDebt.name}</Text>
-                                                <Text className="text-emerald-500/60 text-[10px] font-bold">Calcula cuánto tiempo ahorrarás</Text>
+                                                <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest">SIMULANDO PARA</Text>
+                                                <Text className="text-emerald-500 text-xl font-black">{selectedDebt.name.toLowerCase()}</Text>
                                             </View>
                                         </View>
 
-                                        <View className="bg-emerald-500/5 rounded-2xl p-4 border border-emerald-500/10 mb-6">
-                                            <Text className="text-emerald-500/50 text-[10px] font-black uppercase tracking-widest mb-2">Pago Extra Mensual</Text>
-                                            <View className="flex-row items-center font-black">
-                                                <Text className="text-emerald-400 text-3xl font-black mr-2">$</Text>
+                                        <View className="mb-8">
+                                            <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-4">PAGO EXTRA ÚNICO</Text>
+                                            <View style={{ backgroundColor: isDark ? 'rgba(0, 0, 0, 0.3)' : '#FFFFFF' }} className="flex-row items-center p-6 rounded-3xl border-2 border-emerald-500/20 shadow-sm">
+                                                <Text className="text-emerald-400 text-3xl font-black mr-3">$</Text>
                                                 <TextInput
-                                                    className="flex-1 text-emerald-400 text-3xl font-black"
+                                                    style={{ color: isDark ? '#FFFFFF' : '#059669' }}
+                                                    className="flex-1 text-4xl font-black"
                                                     keyboardType="numeric"
                                                     placeholder="0"
-                                                    placeholderTextColor="#065f46"
+                                                    placeholderTextColor={isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5'}
                                                     value={extraPayment}
                                                     onChangeText={setExtraPayment}
                                                 />
+                                                <View className="gap-1 opacity-40">
+                                                    <ChevronUp size={16} color={isDark ? '#F0FDF4' : '#059669'} />
+                                                    <ChevronDown size={16} color={isDark ? '#F0FDF4' : '#059669'} />
+                                                </View>
                                             </View>
                                         </View>
 
-                                        <View className="flex-row justify-between pt-4 border-t border-emerald-900/20">
-                                            <View>
-                                                <Text className="text-emerald-500/50 text-[10px] font-black uppercase tracking-widest">Pago Actual</Text>
-                                                <Text className="text-primary font-black text-lg">{currentStats.months} m</Text>
+                                        <View className="gap-6 mb-10 pt-4 border-t border-emerald-500/10">
+                                            <View className="flex-row justify-between items-center">
+                                                <Text className="text-emerald-500/50 text-base font-medium">Liquidación actual</Text>
+                                                <Text className="text-emerald-500 text-base font-black">{currentStats.months} meses</Text>
                                             </View>
-                                            <View className="items-end">
-                                                <Text className="text-emerald-500/50 text-[10px] font-black uppercase tracking-widest">Con Extra</Text>
-                                                <Text className="text-emerald-400 font-black text-lg">{acceleratedStats.months} m</Text>
+                                            <View className="flex-row justify-between items-center">
+                                                <Text className="text-emerald-400 text-lg font-black">Nueva liquidación</Text>
+                                                <Text className="text-emerald-400 text-lg font-black">{acceleratedStats.months} meses</Text>
                                             </View>
                                         </View>
+
+                                        <Text style={{ color: isDark ? 'rgba(52, 211, 153, 0.5)' : '#047857' }} className="text-center text-xs font-medium px-8 mb-10">
+                                            Los pagos extra acortan el plazo, pero tu pago mínimo mensual sigue igual.
+                                        </Text>
 
                                         {monthsSaved > 0 && (
-                                            <View className="mt-6 bg-emerald-500 p-4 rounded-2xl flex-row items-center justify-center gap-2">
-                                                <TrendingUp size={20} color="black" />
-                                                <Text className="text-black font-black uppercase tracking-widest text-xs">¡Ahorras {monthsSaved} meses!</Text>
+                                            <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="p-6 rounded-[32px] flex-row items-center gap-5 border border-emerald-500/10 mb-8 shadow-2xl">
+                                                <View className="bg-emerald-500/20 p-3 rounded-2xl">
+                                                    <TrendingDown size={28} color="#10B981" />
+                                                </View>
+                                                <View>
+                                                    <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-1">TIEMPO AHORRADO</Text>
+                                                    <Text className="text-emerald-500 text-2xl font-black tracking-tight">{monthsSaved} meses!</Text>
+                                                </View>
                                             </View>
                                         )}
+
+                                        <TouchableOpacity
+                                            style={{ backgroundColor: isDark ? '#10B981' : '#059669' }}
+                                            className="py-6 rounded-[32px] items-center"
+                                            onPress={() => {
+                                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                                            }}
+                                        >
+                                            <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black text-lg">Apply Extra Payment</Text>
+                                        </TouchableOpacity>
                                     </CardContent>
                                 </Card>
                             )}
@@ -254,11 +408,11 @@ export default function PlannerScreen() {
                                 </View>
                                 <View className="flex-row justify-between w-full mt-4 px-2">
                                     <View>
-                                        <Text className="text-secondary text-[10px] uppercase font-black tracking-widest">Libre para Ahorrar</Text>
-                                        <Text className="text-primary text-xl font-black">{formatCurrency(freeToSpend)}</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Libre para Ahorrar</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-xl font-black">{formatCurrency(freeToSpend)}</Text>
                                     </View>
                                     <View className="items-end">
-                                        <Text className="text-secondary text-[10px] uppercase font-black tracking-widest">Asignado</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Asignado</Text>
                                         <Text className={cn("text-xl font-black", totalAllocatedPercent > 100 ? "text-rose-500" : "text-emerald-500")}>
                                             {totalAllocatedPercent}%
                                         </Text>
@@ -272,17 +426,21 @@ export default function PlannerScreen() {
                                     <View className="flex-row justify-between items-end mb-4 px-1">
                                         <View className="flex-row items-center gap-3">
                                             <View className={cn("w-3 h-3 rounded-full", bucket.color)} />
-                                            <Text className="text-primary font-black text-lg">{bucket.name}</Text>
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="font-black text-lg">{bucket.name}</Text>
                                         </View>
-                                        <Text className="text-secondary font-bold">{formatCurrency((freeToSpend * bucket.percentage) / 100)}/mes</Text>
+                                        <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="font-bold">{formatCurrency((freeToSpend * bucket.percentage) / 100)}/mes</Text>
                                     </View>
                                     <View className="h-2.5 bg-surface-hover rounded-full overflow-hidden mb-2">
                                         <View style={{ width: `${bucket.percentage}%` }} className={cn("h-full", bucket.color)} />
                                     </View>
                                     <View className="flex-row justify-between">
-                                        <Text className="text-secondary text-[10px] font-black uppercase tracking-widest">{bucket.percentage}% Asignación</Text>
-                                        <TouchableOpacity>
-                                            <Text className="text-secondary text-[10px] font-black uppercase tracking-widest">Editar</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-widest">{bucket.percentage}% Asignación</Text>
+                                        <TouchableOpacity onPress={() => {
+                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                            setEditingBucket(bucket);
+                                            setShowAddBucket(true);
+                                        }}>
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-widest">Editar</Text>
                                         </TouchableOpacity>
                                     </View>
                                 </View>
@@ -292,7 +450,7 @@ export default function PlannerScreen() {
                             <View className="mt-4 p-8 bg-surface rounded-[40px] border border-border">
                                 <View className="flex-row items-center gap-3 mb-6">
                                     <TrendingUp color="#3b82f6" size={24} />
-                                    <Text className="text-primary font-black text-lg tracking-tight">Crecimiento Futuro</Text>
+                                    <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="font-black text-lg tracking-tight">Crecimiento Futuro</Text>
                                 </View>
 
                                 <View className="flex-row gap-2 mb-8">
@@ -300,22 +458,36 @@ export default function PlannerScreen() {
                                         <TouchableOpacity
                                             key={m}
                                             onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setProjectionMonths(m); }}
-                                            className={cn("flex-1 py-3 rounded-2xl items-center", projectionMonths === m ? "bg-primary" : "bg-surface-hover")}
+                                            style={{
+                                                backgroundColor: projectionMonths === m
+                                                    ? (isDark ? '#FFFFFF' : '#000000')
+                                                    : (isDark ? '#18181B' : '#F4F4F5')
+                                            }}
+                                            className="flex-1 py-3 rounded-2xl items-center"
                                         >
-                                            <Text className={cn("font-black text-xs", projectionMonths === m ? "text-background" : "text-secondary")}>{m}M</Text>
+                                            <Text
+                                                style={{
+                                                    color: projectionMonths === m
+                                                        ? (isDark ? '#000000' : '#FFFFFF')
+                                                        : (isDark ? '#52525B' : '#71717A')
+                                                }}
+                                                className="font-black text-xs"
+                                            >
+                                                {m}M
+                                            </Text>
                                         </TouchableOpacity>
                                     ))}
                                 </View>
 
                                 <View className="space-y-4">
                                     {buckets.map(b => (
-                                        <View key={b.id} className="flex-row justify-between items-center py-2 border-b border-zinc-800/50">
-                                            <Text className="text-zinc-400 font-bold">{b.name}</Text>
-                                            <Text className="text-white font-black text-base">{formatCurrency(((freeToSpend * b.percentage) / 100) * projectionMonths)}</Text>
+                                        <View key={b.id} className="flex-row justify-between items-center py-2 border-b border-border">
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="font-bold">{b.name}</Text>
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="font-black text-base">{formatCurrency(((freeToSpend * b.percentage) / 100) * projectionMonths)}</Text>
                                         </View>
                                     ))}
                                     <View className="flex-row justify-between items-center pt-4">
-                                        <Text className="text-primary font-black uppercase tracking-widest text-[10px]">Total Proyectado</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-[10px] font-black uppercase tracking-widest">Total Proyectado</Text>
                                         <Text className="text-blue-500 font-black text-2xl">
                                             {formatCurrency(((freeToSpend * totalAllocatedPercent) / 100) * projectionMonths)}
                                         </Text>
@@ -329,8 +501,12 @@ export default function PlannerScreen() {
 
             <AddBucketModal
                 isOpen={showAddBucket}
-                onClose={() => setShowAddBucket(false)}
+                onClose={() => {
+                    setShowAddBucket(false);
+                    setEditingBucket(null);
+                }}
                 onSubmit={handleAddBucket}
+                initialData={editingBucket}
             />
         </KeyboardAvoidingView>
     );
