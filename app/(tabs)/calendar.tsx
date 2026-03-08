@@ -11,6 +11,8 @@ import { Card, CardContent } from '../../components/ui/Card';
 import { Plus, Eye, EyeOff, AlertCircle, CheckCircle2, TrendingDown, TrendingUp } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
+import { useColorScheme } from 'nativewind';
+import { Colors } from '../../utils/theme';
 import type { Commitment } from '../../types';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 
@@ -39,6 +41,9 @@ const DUMMY_EVENTS = [
 export default function CalendarScreen() {
     const { isGhostMode, toggleGhostMode } = useAppStore();
     const insets = useSafeAreaInsets();
+    const { colorScheme } = useColorScheme();
+    const isDark = colorScheme === 'dark';
+    const theme = isDark ? Colors.dark : Colors.light;
     const today = new Date().toISOString().split('T')[0];
     const [selectedDate, setSelectedDate] = useState(today);
     const [selectedCommitment, setSelectedCommitment] = useState<Commitment | null>(null);
@@ -104,7 +109,7 @@ export default function CalendarScreen() {
     });
 
     return (
-        <View className="flex-1 bg-black">
+        <View className="flex-1 bg-background">
             {/* Standard LiquidGlass Header */}
             <View
                 style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
@@ -112,24 +117,24 @@ export default function CalendarScreen() {
             >
                 <LiquidGlass
                     intensity={100}
-                    tint="systemThinMaterialDark"
+                    tint={"systemThinMaterialDark"}
                     borderRadius={32}
                     className="flex-row items-center justify-center px-10 h-[64px]"
                 >
-                    <Text className="text-2xl font-extrabold text-[#E0E0E0] tracking-tight">Calendario</Text>
+                    <Text className="text-2xl font-extrabold text-primary tracking-tight">Calendario</Text>
                 </LiquidGlass>
 
                 <LiquidGlass
                     intensity={100}
-                    tint="systemThinMaterialDark"
+                    tint={"systemThinMaterialDark"}
                     borderRadius={32}
                     className="flex-row items-center justify-center rounded-full px-4 h-[64px]"
                 >
                     <TouchableOpacity
-                        className="w-10 h-10 rounded-full bg-white/5 items-center justify-center"
+                        className="w-10 h-10 rounded-full bg-surface items-center justify-center"
                         onPress={() => toggleGhostMode()}
                     >
-                        {isGhostMode ? <EyeOff color="#E0E0E0" size={20} /> : <Eye color="#E0E0E0" size={20} />}
+                        {isGhostMode ? <EyeOff color={theme.textPrimary} size={20} /> : <Eye color={theme.textPrimary} size={20} />}
                     </TouchableOpacity>
                 </LiquidGlass>
             </View>
@@ -139,22 +144,22 @@ export default function CalendarScreen() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingTop: insets.top + 100, paddingBottom: 100 }}
             >
-                <Card className="bg-[#1A1A1A] border-0 mb-6 overflow-hidden">
+                <Card className="bg-surface border-0 mb-6 overflow-hidden shadow-2xl">
                     <Calendar
                         theme={{
                             backgroundColor: 'transparent',
                             calendarBackground: 'transparent',
-                            textSectionTitleColor: '#666',
-                            selectedDayBackgroundColor: '#E0E0E0',
-                            selectedDayTextColor: '#000',
-                            todayTextColor: '#E0E0E0',
-                            dayTextColor: '#A1A1AA',
-                            textDisabledColor: '#333',
-                            dotColor: '#E0E0E0',
-                            monthTextColor: '#E0E0E0',
+                            textSectionTitleColor: theme.textSecondary,
+                            selectedDayBackgroundColor: theme.primary,
+                            selectedDayTextColor: theme.background,
+                            todayTextColor: theme.primary,
+                            dayTextColor: theme.textPrimary,
+                            textDisabledColor: theme.textMuted,
+                            dotColor: theme.primary,
+                            monthTextColor: theme.textPrimary,
                             textMonthFontWeight: 'bold',
                             textMonthFontSize: 18,
-                            arrowColor: '#666',
+                            arrowColor: theme.textSecondary,
                         }}
                         onDayPress={day => setSelectedDate(day.dateString)}
                         markedDates={markedDates}
@@ -164,20 +169,20 @@ export default function CalendarScreen() {
 
                 {/* Day Summary */}
                 <View className="mb-6">
-                    <Text className="text-gray-500 text-[10px] font-bold uppercase tracking-widest mb-4">
+                    <Text className="text-secondary text-[10px] font-bold uppercase tracking-widest mb-4">
                         {format(new Date(selectedDate), "EEEE d 'de' MMMM", { locale: es })}
                     </Text>
 
                     <View className="flex-row gap-4 mb-4">
-                        <View className="flex-1 bg-[#1A1A1A] p-4 rounded-2xl">
-                            <Text className="text-gray-500 text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
-                            <Text className={`text-xl font-bold ${dailyBalance > 0 ? 'text-emerald-400' : dailyBalance < 0 ? 'text-rose-400' : 'text-gray-400'}`}>
+                        <View className="flex-1 bg-surface p-4 rounded-2xl border border-border">
+                            <Text className="text-secondary text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
+                            <Text className={`text-xl font-bold ${dailyBalance > 0 ? 'text-emerald-400' : dailyBalance < 0 ? 'text-rose-400' : 'text-secondary'}`}>
                                 {isGhostMode ? '••••' : formatCurrency(dailyBalance)}
                             </Text>
                         </View>
-                        <View className="flex-1 bg-[#1A1A1A] p-4 rounded-2xl">
-                            <Text className="text-gray-500 text-[8px] font-bold uppercase mb-1">Proyección</Text>
-                            <Text className="text-xl font-bold text-[#E0E0E0]">
+                        <View className="flex-1 bg-surface p-4 rounded-2xl border border-border">
+                            <Text className="text-secondary text-[8px] font-bold uppercase mb-1">Proyección</Text>
+                            <Text className="text-xl font-bold text-primary">
                                 {isGhostMode ? '••••' : formatCurrency(accumulatedBalance + dailyBalance)}
                             </Text>
                         </View>

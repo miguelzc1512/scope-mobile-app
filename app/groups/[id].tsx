@@ -28,6 +28,23 @@ import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
 import Swipeable from 'react-native-gesture-handler/Swipeable';
 
+// --- Utility: Intelligent Contrast ---
+const getContrastValue = (hexcolor: string) => {
+    if (!hexcolor) return 0;
+    const hex = hexcolor.replace('#', '');
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+    return (r * 299 + g * 587 + b * 114) / 1000;
+};
+
+const getContrastColor = (bgColor: string, darkOverride?: string, lightOverride?: string) => {
+    // If it's a URL, we assume dark for safety or could analyze, but default to white text
+    if (bgColor?.startsWith('http')) return lightOverride || '#FFFFFF';
+    const yiq = getContrastValue(bgColor);
+    return yiq >= 128 ? (darkOverride || '#000000') : (lightOverride || '#FFFFFF');
+};
+
 const MOCK_MEMBER_DATA = [
     { id: '1', name: 'Tú', email: 'miguelzc1512@gmail.com', initials: 'M', role: 'owner' },
     { id: '2', name: 'admin', email: 'admin@gmail.com', initials: 'A', role: 'admin', status: 'A mano' },
@@ -228,74 +245,117 @@ export default function GroupDetailScreen() {
     };
 
     const renderLeftActions = (_member: typeof MOCK_MEMBER_DATA[0], _progress: RNAnimated.AnimatedInterpolation<number>, dragX: RNAnimated.AnimatedInterpolation<number>) => {
-        // Bell wobble
-        const bellRotate = dragX.interpolate({
-            inputRange: [0, 15, 30, 45, 60, 75, 90, 105, 120],
-            outputRange: ['0deg', '12deg', '-12deg', '15deg', '-15deg', '18deg', '-18deg', '22deg', '-22deg'],
+        // --- POLISHED MULTI-BLOB SLIME ---
+
+        // 1. ANCHOR BLOB: Stays at edge, shrinks down
+        const anchorScale = dragX.interpolate({
+            inputRange: [0, 100],
+            outputRange: [1, 0.5],
             extrapolate: 'clamp',
         });
 
-        const bellScale = dragX.interpolate({
-            inputRange: [0, 40, 80, 120],
-            outputRange: [0.6, 0.9, 1.1, 1.25],
+        // 2. NECK: Stretches out
+        const neckTranslateX = dragX.interpolate({
+            inputRange: [0, 120],
+            outputRange: [15, 55],
+            extrapolate: 'clamp',
+        });
+        const neckScaleX = dragX.interpolate({
+            inputRange: [0, 120],
+            outputRange: [0.2, 4.5],
+            extrapolate: 'clamp',
+        });
+        const neckScaleY = dragX.interpolate({
+            inputRange: [0, 120],
+            outputRange: [0.8, 0.2], // Much thinner for slime look
             extrapolate: 'clamp',
         });
 
-        // Slime stretch — bubble grows wider as you pull
-        const bubbleWidth = dragX.interpolate({
-            inputRange: [0, 40, 80, 140],
-            outputRange: [50, 65, 80, 110],
+        // 3. HEAD BLOB: Carries the Bell
+        const headTranslateX = dragX.interpolate({
+            inputRange: [0, 120],
+            outputRange: [5, 110],
+            extrapolate: 'clamp',
+        });
+        const headScale = dragX.interpolate({
+            inputRange: [0, 40, 120],
+            outputRange: [0.6, 1.1, 1.2],
             extrapolate: 'clamp',
         });
 
-        // Squish — gets shorter as it stretches wider (like pulling slime)
-        const bubbleScaleY = dragX.interpolate({
-            inputRange: [0, 40, 80, 140],
-            outputRange: [0.7, 0.85, 1, 0.92],
-            extrapolate: 'clamp',
-        });
-
-        // Horizontal stretch
-        const bubbleScaleX = dragX.interpolate({
-            inputRange: [0, 40, 80, 140],
-            outputRange: [0.6, 0.85, 1, 1.15],
-            extrapolate: 'clamp',
-        });
-
-        const opacity = dragX.interpolate({
-            inputRange: [0, 20, 60],
-            outputRange: [0, 0.6, 1],
+        const globalOpacity = dragX.interpolate({
+            inputRange: [0, 15],
+            outputRange: [0, 1],
             extrapolate: 'clamp',
         });
 
         const textOpacity = dragX.interpolate({
-            inputRange: [0, 60, 100],
+            inputRange: [0, 70, 100],
             outputRange: [0, 0, 1],
             extrapolate: 'clamp',
         });
 
         return (
-            <View style={s.reminderActionOuter}>
-                <RNAnimated.View style={[
-                    s.reminderBubble,
-                    {
-                        opacity,
-                        width: bubbleWidth,
-                        transform: [{ scaleX: bubbleScaleX }, { scaleY: bubbleScaleY }],
-                    }
-                ]}>
-                    <RNAnimated.View style={{ transform: [{ scale: bellScale }, { rotate: bellRotate }] }}>
-                        <Bell color="#FFFFFF" size={22} />
+            <View style={[s.reminderActionOuter, { overflow: 'visible' }]}>
+                <View style={{ width: 180, height: 100, justifyContent: 'center', alignItems: 'flex-start' }}>
+                    <RNAnimated.View style={{ opacity: globalOpacity }}>
+
+                        {/* SLIME NECK */}
+                        <RNAnimated.View
+                            style={[
+                                s.blob,
+                                {
+                                    backgroundColor: '#F59E0B',
+                                    height: 36,
+                                    transform: [
+                                        { translateX: neckTranslateX },
+                                        { scaleX: neckScaleX },
+                                        { scaleY: neckScaleY }
+                                    ],
+                                    opacity: 0.9,
+                                    left: -25
+                                }
+                            ]}
+                        />
+
+                        {/* ANCHOR BLOB */}
+                        <RNAnimated.View
+                            style={[
+                                s.blob,
+                                {
+                                    backgroundColor: '#F59E0B',
+                                    transform: [{ scale: anchorScale }],
+                                    left: -25
+                                }
+                            ]}
+                        />
+
+                        {/* HEAD BLOB */}
+                        <RNAnimated.View
+                            style={[
+                                s.blob,
+                                s.blobShadow,
+                                {
+                                    backgroundColor: '#F59E0B',
+                                    width: 56,
+                                    height: 56,
+                                    borderRadius: 28,
+                                    left: -25,
+                                    transform: [
+                                        { translateX: headTranslateX },
+                                        { scale: headScale }
+                                    ]
+                                }
+                            ]}
+                        >
+                            <Bell color="#FFFFFF" size={26} fill="white" />
+
+                            <RNAnimated.Text style={[s.reminderTextBadge, { opacity: textOpacity }]}>
+                                RECORDAR
+                            </RNAnimated.Text>
+                        </RNAnimated.View>
                     </RNAnimated.View>
-                    <RNAnimated.Text style={{
-                        color: '#FFF',
-                        fontSize: 6,
-                        fontWeight: '900',
-                        marginTop: 3,
-                        letterSpacing: 1,
-                        opacity: textOpacity,
-                    }}>RECORDAR</RNAnimated.Text>
-                </RNAnimated.View>
+                </View>
             </View>
         );
     };
@@ -362,6 +422,20 @@ export default function GroupDetailScreen() {
     const [groupType, setGroupType] = React.useState(defaultType);
     const [groupAvatar, setGroupAvatar] = React.useState(defaultAvatar);
 
+    // Dynamic Colors based on background
+    const isDarkTheme = React.useMemo(() => {
+        if (groupAvatar?.startsWith('http')) return true;
+        const color = groupAvatar || '#000000';
+        return getContrastValue(color) < 128;
+    }, [groupAvatar]);
+
+    const themeColor = React.useMemo(() => {
+        return groupAvatar?.startsWith('http') ? '#F59E0B' : groupAvatar;
+    }, [groupAvatar]);
+
+    const textColor = React.useMemo(() => getContrastColor(groupAvatar), [groupAvatar]);
+    const subtextColor = React.useMemo(() => getContrastColor(groupAvatar, 'rgba(0,0,0,0.5)', 'rgba(255,255,255,0.5)'), [groupAvatar]);
+
     return (
         <View className="flex-1 bg-black">
             {/* Immersive Background Image or Color */}
@@ -394,6 +468,7 @@ export default function GroupDetailScreen() {
             >
                 <LiquidGlass
                     intensity={65}
+                    tint={isDarkTheme ? 'dark' : 'light'}
                     className="flex-row items-center justify-between px-4 py-3 rounded-[32px] border border-white/10"
                 >
                     <View className="flex-row items-center flex-1">
@@ -401,21 +476,22 @@ export default function GroupDetailScreen() {
                             onPress={() => router.back()}
                             style={({ pressed }) => [
                                 s.backButton,
+                                { backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' },
                                 pressed && { opacity: 0.7 }
                             ]}
                         >
-                            <ChevronLeft color="#FFFFFF" size={20} />
+                            <ChevronLeft color={textColor} size={22} />
                         </Pressable>
 
-                        <View className="w-10 h-10 rounded-2xl bg-zinc-900/50 items-center justify-center mr-3 border border-zinc-800/50">
-                            <Plane color="#A1A1AA" size={18} />
+                        <View className="w-10 h-10 rounded-2xl items-center justify-center mr-3 border" style={{ backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)', borderColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)' }}>
+                            <Plane color={subtextColor} size={18} />
                         </View>
 
                         <View className="flex-1">
-                            <Text className="text-lg font-black text-white tracking-tight lowercase leading-5">
+                            <Text className="text-lg font-black tracking-tight lowercase leading-5" style={{ color: textColor }}>
                                 {groupName}
                             </Text>
-                            <Text className="text-zinc-500 text-[9px] font-black uppercase tracking-widest">
+                            <Text className="text-[9px] font-black uppercase tracking-widest" style={{ color: subtextColor }}>
                                 {groupType}
                             </Text>
                         </View>
@@ -424,12 +500,12 @@ export default function GroupDetailScreen() {
                     <Pressable
                         onPress={() => setIsEditModalOpen(true)}
                         style={({ pressed }) => [
-                            s.deleteButton, // Reusing style for size/layout
-                            { backgroundColor: 'rgba(255, 255, 255, 0.1)' },
+                            s.deleteButton,
+                            { backgroundColor: isDarkTheme ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.05)' },
                             pressed && { opacity: 0.7 }
                         ]}
                     >
-                        <Edit3 color="#FFFFFF" size={18} />
+                        <Edit3 color={textColor} size={18} />
                     </Pressable>
                 </LiquidGlass>
             </View>
@@ -470,19 +546,19 @@ export default function GroupDetailScreen() {
                                     friction={owesYou ? 3 : 2}
                                     leftThreshold={80}
                                     onSwipeableOpen={(direction) => handleSwipeOpen(direction, member)}
-                                    containerStyle={{ marginBottom: 16 }}
+                                    containerStyle={{ marginBottom: 16, overflow: 'visible', zIndex: 10 }}
                                 >
-                                    <View className="bg-[#0A0A0A] border border-zinc-800/80 rounded-[28px] flex-row items-center px-5 py-5 shadow-sm">
-                                        <View className="w-12 h-12 rounded-full bg-zinc-900 items-center justify-center mr-4 border border-zinc-800">
+                                    <View className={`border rounded-[28px] flex-row items-center px-5 py-5 shadow-sm ${isDarkTheme ? 'bg-[#0A0A0A] border-zinc-800/80' : 'bg-white border-zinc-200'}`}>
+                                        <View className={`w-12 h-12 rounded-full items-center justify-center mr-4 border ${isDarkTheme ? 'bg-zinc-900 border-zinc-800' : 'bg-zinc-100 border-zinc-200'}`}>
                                             <Text className="text-zinc-500 font-extrabold text-[13px]">{member.initials}</Text>
                                         </View>
                                         <View className="flex-1">
-                                            <Text className="text-zinc-100 font-black text-sm tracking-tight mb-1">{member.name}</Text>
+                                            <Text className={`font-black text-sm tracking-tight mb-1 ${isDarkTheme ? 'text-zinc-100' : 'text-zinc-900'}`}>{member.name}</Text>
                                             <Text className="text-zinc-500 text-[11px] font-medium">{member.email}</Text>
                                         </View>
                                         {member.name !== 'Tú' && (
                                             <View className={`flex-row items-center px-3 py-1.5 rounded-xl border ${balance === 0
-                                                ? 'bg-zinc-900/60 border-zinc-800/60'
+                                                ? isDarkTheme ? 'bg-zinc-900/60 border-zinc-800/60' : 'bg-zinc-100 border-zinc-200'
                                                 : balance > 0
                                                     ? 'bg-emerald-900/20 border-emerald-800/30'
                                                     : 'bg-rose-900/20 border-rose-800/30'
@@ -490,8 +566,8 @@ export default function GroupDetailScreen() {
                                                 <Text className={`text-[9px] font-black uppercase tracking-widest ${balance === 0
                                                     ? 'text-zinc-500'
                                                     : balance > 0
-                                                        ? 'text-emerald-400'
-                                                        : 'text-rose-400'
+                                                        ? 'text-emerald-500'
+                                                        : 'text-rose-500'
                                                     }`}>
                                                     {balance === 0
                                                         ? 'A mano'
@@ -824,19 +900,36 @@ const s = StyleSheet.create({
     reminderActionOuter: {
         justifyContent: 'center',
         alignItems: 'center',
-        width: 110,
+        width: 140,
         marginRight: 4,
     },
-    reminderBubble: {
-        backgroundColor: '#F59E0B',
+    blob: {
+        position: 'absolute',
+        width: 50,
+        height: 50,
+        borderRadius: 25,
         justifyContent: 'center',
         alignItems: 'center',
-        height: 60,
-        borderRadius: 30,
+    },
+    blobShadow: {
         shadowColor: '#F59E0B',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.4,
-        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.5,
+        shadowRadius: 15,
+        elevation: 12,
+    },
+    reminderTextBadge: {
+        position: 'absolute',
+        bottom: -28,
+        color: '#F59E0B',
+        fontSize: 10,
+        fontWeight: '900',
+        letterSpacing: 3,
+        textAlign: 'center',
+        width: 140,
+        textShadowColor: 'rgba(0,0,0,0.5)',
+        textShadowOffset: { width: 0, height: 1 },
+        textShadowRadius: 2,
     },
     fabBackground: {
         backgroundColor: '#FFFFFF',

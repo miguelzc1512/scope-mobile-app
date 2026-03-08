@@ -12,7 +12,9 @@ import {
     PanResponder,
 } from 'react-native';
 import { X } from 'lucide-react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { useColorScheme } from 'nativewind';
+import { Colors } from '../../utils/theme';
 import Animated, {
     useSharedValue,
     useAnimatedStyle,
@@ -35,10 +37,15 @@ interface ModalProps {
 }
 
 export function Modal({ isOpen, onClose, title, description, children, backgroundColor, hideHeader }: ModalProps) {
-    const insets = useSafeAreaInsets();
+    const contextInsets = React.useContext(SafeAreaInsetsContext);
+    // Surgical fix: Use context directly to avoid hook throwing if provider is missing
+    const insets = contextInsets || { top: 0, bottom: 0, left: 0, right: 0 };
     const [visible, setVisible] = React.useState(isOpen);
     const opacity = useSharedValue(0);
     const translateY = useSharedValue(SCREEN_HEIGHT);
+    const { colorScheme } = useColorScheme();
+    const isDark = colorScheme === 'dark';
+    const theme = isDark ? Colors.dark : Colors.light;
 
     const internalClose = () => {
         opacity.value = withTiming(0, { duration: 250 });
@@ -109,7 +116,6 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
 
     const containerStyle = useAnimatedStyle(() => ({
         transform: [{ translateY: translateY.value }],
-        paddingBottom: Platform.OS === 'android' ? (insets.bottom || 20) : (insets.bottom || 20),
     }));
 
     if (!visible) return null;
@@ -138,28 +144,40 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                         style={ms.keyboardView}
                         keyboardVerticalOffset={0}
                     >
-                        <Animated.View style={[ms.container, containerStyle, backgroundColor ? { backgroundColor } : null]}>
+                        <Animated.View style={[
+                            ms.container,
+                            containerStyle,
+                            { backgroundColor: theme.surface },
+                            backgroundColor ? { backgroundColor } : null
+                        ]}>
                             {/* Grabber Area (Draggable) */}
                             <View {...panResponder.panHandlers} style={ms.grabberContainer}>
-                                <View style={[ms.grabber, backgroundColor === 'white' ? { backgroundColor: '#E4E4E7' } : null]} />
+                                <View style={[
+                                    ms.grabber,
+                                    { backgroundColor: theme.border },
+                                    backgroundColor === 'white' ? { backgroundColor: '#E4E4E7' } : null
+                                ]} />
                             </View>
 
                             {!hideHeader && (
                                 <View style={ms.iosHeader}>
                                     <View style={{ flex: 1 }}>
-                                        <Text style={ms.title}>{title}</Text>
+                                        <Text style={[ms.title, { color: theme.textPrimary }]}>{title}</Text>
                                         {description && (
-                                            <Text style={ms.description}>{description}</Text>
+                                            <Text style={[ms.description, { color: theme.textSecondary }]}>{description}</Text>
                                         )}
                                     </View>
                                     <Pressable
                                         onPress={internalClose}
                                         style={({ pressed }) => [
                                             ms.closeBtn,
-                                            { opacity: pressed ? 0.7 : 1 }
+                                            {
+                                                opacity: pressed ? 0.7 : 1,
+                                                backgroundColor: theme.surfaceHover
+                                            }
                                         ]}
                                     >
-                                        <X color="#E0E0E0" size={18} />
+                                        <X color={theme.textPrimary} size={18} />
                                     </Pressable>
                                 </View>
                             )}
@@ -203,7 +221,6 @@ const ms = StyleSheet.create({
         flexShrink: 1,
     },
     container: {
-        backgroundColor: '#1C1C1E',
         borderTopLeftRadius: 36,
         borderTopRightRadius: 36,
         maxHeight: SCREEN_HEIGHT * 0.9,
@@ -211,7 +228,7 @@ const ms = StyleSheet.create({
         flexShrink: 1,
         shadowColor: '#000',
         shadowOffset: { width: 0, height: -10 },
-        shadowOpacity: 0.5,
+        shadowOpacity: 0.3,
         shadowRadius: 20,
         elevation: 20,
     },
@@ -239,26 +256,22 @@ const ms = StyleSheet.create({
         width: 36,
         height: 5,
         borderRadius: 2.5,
-        backgroundColor: '#404040',
     },
     title: {
         fontSize: 18,
         fontWeight: '900',
-        color: '#FFFFFF',
         textTransform: 'uppercase',
         letterSpacing: 1,
     },
     description: {
         fontSize: 12,
         fontWeight: '500',
-        color: '#71717A',
         marginTop: 2,
     },
     closeBtn: {
         width: 32,
         height: 32,
         borderRadius: 16,
-        backgroundColor: '#303030',
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -272,6 +285,5 @@ const ms = StyleSheet.create({
         paddingTop: 12,
         paddingBottom: 20,
         borderTopWidth: 1,
-        borderTopColor: 'rgba(255,255,255,0.06)',
     },
 });

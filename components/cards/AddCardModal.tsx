@@ -42,7 +42,8 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
     const [paymentDueDay, setPaymentDueDay] = useState('');
     const [expiryDate, setExpiryDate] = useState('');
     const [interestRate, setInterestRate] = useState('');
-    const [error, setError] = useState('');
+    const [limit, setLimit] = useState('');
+    const [errors, setErrors] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(false);
 
     React.useEffect(() => {
@@ -55,6 +56,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
             setPaymentDueDay(initialData.paymentDueDay ? initialData.paymentDueDay.toString() : '');
             setExpiryDate(initialData.expiryDate || '');
             setInterestRate(initialData.interestRate ? initialData.interestRate.toString() : '');
+            setLimit(initialData.limit ? initialData.limit.toString() : '');
         } else {
             handleReset();
         }
@@ -69,12 +71,53 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
         setPaymentDueDay('');
         setExpiryDate('');
         setInterestRate('');
-        setError('');
+        setLimit('');
+        setErrors({});
     };
 
     const handleSubmit = () => {
-        if (!alias.trim()) { setError('Agrega un alias'); return; }
-        if (last4.length !== 4) { setError('Ingresa 4 dígitos'); return; }
+        const newErrors: Record<string, string> = {};
+
+        if (!alias.trim()) newErrors.alias = 'Agrega un alias';
+        if (last4.length !== 4) newErrors.last4 = 'Ingresa 4 dígitos';
+
+        // 1. Validate Expiry Date (MM/YY)
+        if (expiryDate) {
+            const [mm, yy] = expiryDate.split('/').map(Number);
+            const now = new Date();
+            const currentYear = parseInt(now.getFullYear().toString().slice(-2));
+            const currentMonth = now.getMonth() + 1;
+
+            if (!mm || !yy || mm < 1 || mm > 12) {
+                newErrors.expiryDate = 'Fecha inválida (MM/YY)';
+            } else if (yy < currentYear || (yy === currentYear && mm < currentMonth)) {
+                newErrors.expiryDate = 'La tarjeta ya venció';
+            }
+        }
+
+        // 2. Validate Days (1-31)
+        const cDay = parseInt(cutoffDay);
+        const pDay = parseInt(paymentDueDay);
+
+        if (cutoffDay && (isNaN(cDay) || cDay < 1 || cDay > 31)) {
+            newErrors.cutoffDay = 'Debe ser entre 1 y 31';
+        }
+        if (paymentDueDay && (isNaN(pDay) || pDay < 1 || pDay > 31)) {
+            newErrors.paymentDueDay = 'Debe ser entre 1 y 31';
+        }
+
+        // 3. Validate CAT (max 3 digits)
+        const cat = parseFloat(interestRate);
+        if (interestRate && (isNaN(cat) || cat >= 1000)) {
+            newErrors.interestRate = 'No puede superar 3 dígitos';
+        }
+
+        if (Object.keys(newErrors).length > 0) {
+            setErrors(newErrors);
+            return;
+        }
+
+        setErrors({});
         setLoading(true);
         onSubmit({
             ...initialData,
@@ -84,6 +127,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
             icon,
             expiryDate: expiryDate || undefined,
             interestRate: interestRate ? parseFloat(interestRate) : undefined,
+            limit: limit ? parseFloat(limit) : 0,
             cutoffDay: cutoffDay ? parseInt(cutoffDay) : undefined,
             paymentDueDay: paymentDueDay ? parseInt(paymentDueDay) : undefined,
         });
@@ -97,16 +141,9 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
     };
 
     const colorDef = COLOR_DEFINITIONS[color] ?? COLOR_DEFINITIONS['bg-zinc-900'];
-    const netLabel = icon === 'visa' ? 'VISA' : icon === 'mastercard' ? 'MasterCard' : icon === 'amex' ? 'AMEX' : 'CARD';
 
     return (
         <Modal isOpen={isOpen} onClose={handleClose} title={initialData ? "Editar Tarjeta" : "Agregar Tarjeta"}>
-            {error ? (
-                <View style={s.errorBox}>
-                    <Text style={s.errorText}>{error}</Text>
-                </View>
-            ) : null}
-
             {/* Live Preview (Premium Holographic) */}
             <View className="mb-8 items-center">
                 <HolographicCard
@@ -140,85 +177,95 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                 ))}
             </View>
 
-            {/* Alias */}
-            <Text style={s.label}>Alias de la tarjeta</Text>
-            <TextInput
+            {/* Form Fields */}
+            <FormField
+                label="Alias de la tarjeta"
                 value={alias}
-                onChangeText={setAlias}
+                onChangeText={(t: string) => { setAlias(t); if (errors.alias) setErrors(prev => ({ ...prev, alias: '' })); }}
                 placeholder="ej. Amex Platinum"
-                placeholderTextColor="#666"
-                style={s.input}
+                error={errors.alias}
             />
 
-            {/* Last 4 */}
-            <Text style={s.label}>Últimos 4 dígitos</Text>
-            <TextInput
+            <FormField
+                label="Últimos 4 dígitos"
                 value={last4}
-                onChangeText={(t) => setLast4(t.replace(/[^0-9]/g, '').slice(0, 4))}
+                onChangeText={(t: string) => {
+                    setLast4(t.replace(/[^0-9]/g, '').slice(0, 4));
+                    if (errors.last4) setErrors(prev => ({ ...prev, last4: '' }));
+                }}
                 placeholder="0000"
-                placeholderTextColor="#666"
                 keyboardType="number-pad"
                 maxLength={4}
-                style={s.input}
+                error={errors.last4}
             />
 
-            {/* Expiry & Interest Rate */}
+            <FormField
+                label="Límite de Crédito"
+                value={limit}
+                onChangeText={setLimit}
+                placeholder="0.00"
+                keyboardType="decimal-pad"
+            />
+
             <View style={{ flexDirection: 'row', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Vencimiento</Text>
-                    <TextInput
-                        value={expiryDate}
-                        onChangeText={(t) => {
-                            let val = t.replace(/[^0-9]/g, '');
-                            if (val.length > 2) val = val.slice(0, 2) + '/' + val.slice(2, 4);
-                            setExpiryDate(val.slice(0, 5));
-                        }}
-                        placeholder="MM/YY"
-                        placeholderTextColor="#666"
-                        keyboardType="number-pad"
-                        maxLength={5}
-                        style={s.input}
-                    />
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={s.label}> (CAT %)</Text>
-                    <TextInput
-                        value={interestRate}
-                        onChangeText={setInterestRate}
-                        placeholder="45.0"
-                        placeholderTextColor="#666"
-                        keyboardType="decimal-pad"
-                        style={s.input}
-                    />
-                </View>
+                <FormField
+                    label="Vencimiento"
+                    value={expiryDate}
+                    onChangeText={(t: string) => {
+                        let val = t.replace(/[^0-9]/g, '');
+                        if (val.length > 2) val = val.slice(0, 2) + '/' + val.slice(2, 4);
+                        setExpiryDate(val.slice(0, 5));
+                        if (errors.expiryDate) setErrors(prev => ({ ...prev, expiryDate: '' }));
+                    }}
+                    placeholder="MM/YY"
+                    keyboardType="number-pad"
+                    maxLength={5}
+                    style={{ flex: 1 }}
+                    error={errors.expiryDate}
+                />
+                <FormField
+                    label="Interés (CAT %)"
+                    value={interestRate}
+                    onChangeText={(t: string) => {
+                        const val = t.replace(/[^0-9]/g, '').slice(0, 3);
+                        setInterestRate(val);
+                        if (errors.interestRate) setErrors(prev => ({ ...prev, interestRate: '' }));
+                    }}
+                    placeholder="000"
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    style={{ flex: 1 }}
+                    error={errors.interestRate}
+                />
             </View>
 
-            {/* Cutoff & Due */}
             <View style={{ flexDirection: 'row', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Día de Corte</Text>
-                    <TextInput
-                        value={cutoffDay}
-                        onChangeText={(t) => setCutoffDay(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                        placeholder="15"
-                        placeholderTextColor="#666"
-                        keyboardType="number-pad"
-                        maxLength={2}
-                        style={s.input}
-                    />
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Día de Pago</Text>
-                    <TextInput
-                        value={paymentDueDay}
-                        onChangeText={(t) => setPaymentDueDay(t.replace(/[^0-9]/g, '').slice(0, 2))}
-                        placeholder="5"
-                        placeholderTextColor="#666"
-                        keyboardType="number-pad"
-                        maxLength={2}
-                        style={s.input}
-                    />
-                </View>
+                <FormField
+                    label="Día de Corte"
+                    value={cutoffDay}
+                    onChangeText={(t: string) => {
+                        setCutoffDay(t.replace(/[^0-9]/g, '').slice(0, 2));
+                        if (errors.cutoffDay) setErrors(prev => ({ ...prev, cutoffDay: '' }));
+                    }}
+                    placeholder="15"
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    style={{ flex: 1 }}
+                    error={errors.cutoffDay}
+                />
+                <FormField
+                    label="Día de Pago"
+                    value={paymentDueDay}
+                    onChangeText={(t: string) => {
+                        setPaymentDueDay(t.replace(/[^0-9]/g, '').slice(0, 2));
+                        if (errors.paymentDueDay) setErrors(prev => ({ ...prev, paymentDueDay: '' }));
+                    }}
+                    placeholder="5"
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    style={{ flex: 1 }}
+                    error={errors.paymentDueDay}
+                />
             </View>
 
             {/* Color Swatches */}
@@ -226,8 +273,6 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 20 }}>
                 {COLORS.map(c => {
                     const def = COLOR_DEFINITIONS[c.key];
-                    const isMetallic = c.key.startsWith('card-');
-
                     return (
                         <TouchableOpacity
                             key={c.key}
@@ -275,11 +320,27 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
     );
 }
 
+const FormField = ({ label, error, style, ...props }: any) => (
+    <View style={[{ marginBottom: 16 }, style]}>
+        <Text style={s.label}>{label}</Text>
+        <TextInput
+            {...props}
+            placeholderTextColor="#666"
+            style={[s.input, error ? { borderColor: '#F43F5E', borderWidth: 2 } : null]}
+        />
+        {error ? (
+            <Text style={{ color: '#F43F5E', fontSize: 11, fontWeight: 'bold', marginTop: 4, marginLeft: 4 }}>
+                {error}
+            </Text>
+        ) : null}
+    </View>
+);
+
 const s = StyleSheet.create({
     errorBox: { backgroundColor: 'rgba(239,68,68,0.15)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', borderRadius: 12, padding: 12, marginBottom: 16 },
     errorText: { color: '#F87171', fontSize: 14, fontWeight: '500' },
-    label: { color: '#9CA3AF', fontSize: 13, fontWeight: '600', marginBottom: 6 },
-    input: { backgroundColor: '#1A1A1A', color: '#E0E0E0', borderWidth: 1, borderColor: '#3F3F46', borderRadius: 12, paddingHorizontal: 16, paddingVertical: 14, fontSize: 16, marginBottom: 16 },
+    label: { color: '#9CA3AF', fontSize: 13, fontWeight: '600', marginBottom: 6, marginLeft: 4 },
+    input: { backgroundColor: '#1A1A1A', color: '#E0E0E0', borderWidth: 1, borderColor: '#3F3F46', borderRadius: 12, paddingHorizontal: 16, height: 48, paddingVertical: 0, fontSize: 16 },
 
     netPill: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center', borderWidth: 1, borderColor: '#3F3F46' },
     netPillActive: { backgroundColor: '#E0E0E0', borderColor: '#E0E0E0' },

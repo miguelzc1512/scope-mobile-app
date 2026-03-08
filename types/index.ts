@@ -20,6 +20,7 @@ export interface Commitment {
     type: 'debt' | 'subscription';
     totalAmount?: number;
     monthlyAmount: number;
+    interestRate?: number;
     totalMonths?: number;
     startDate: Date | string;
     nextPaymentDate?: Date | string;
@@ -47,4 +48,11 @@ export interface UserProfile {
     monthlyIncome?: number;
     incomes?: Income[];
     photoURL?: string;
+}
+
+export interface Bucket {
+    id: string;
+    name: string;
+    percentage: number;
+    color: string;
 }

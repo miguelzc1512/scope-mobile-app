@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import React, { useEffect } from 'react';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -8,6 +8,8 @@ import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persi
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { configureReanimatedLogger, ReanimatedLogLevel } from 'react-native-reanimated';
+import { DarkTheme, ThemeProvider } from '@react-navigation/native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 // Silence non-critical Reanimated strict-mode warnings
 configureReanimatedLogger({ level: ReanimatedLogLevel.warn, strict: false });
@@ -31,8 +33,6 @@ const asyncStoragePersister = createAsyncStoragePersister({
     storage: AsyncStorage,
 });
 
-import { ThemeProvider, DarkTheme } from '@react-navigation/native';
-
 export default function RootLayout() {
     const [loaded] = useFonts({
         // Add your custom fonts here
@@ -40,10 +40,7 @@ export default function RootLayout() {
 
     useEffect(() => {
         if (loaded) {
-            // Avoid crash if splash screen is already hidden or not registered
-            SplashScreen.hideAsync().catch(() => {
-                /* Ignore errors if splash screen is not registered */
-            });
+            SplashScreen.hideAsync().catch(() => { });
             persistQueryClient({
                 queryClient,
                 persister: asyncStoragePersister,
@@ -51,20 +48,21 @@ export default function RootLayout() {
         }
     }, [loaded]);
 
-    if (!loaded) {
-        return null;
-    }
+    if (!loaded) return null;
 
     return (
-        <GestureHandlerRootView style={{ flex: 1, backgroundColor: '#1A1A1A' }}>
-            <ThemeProvider value={DarkTheme}>
-                <QueryClientProvider client={queryClient}>
-                    <Stack screenOptions={{ headerShown: false }}>
-                        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                        <Stack.Screen name="+not-found" />
-                    </Stack>
-                </QueryClientProvider>
-            </ThemeProvider>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+            <SafeAreaProvider>
+                <ThemeProvider value={DarkTheme}>
+                    <QueryClientProvider client={queryClient}>
+                        <Stack screenOptions={{ headerShown: false }}>
+                            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                            <Stack.Screen name="groups/[id]" options={{ presentation: 'modal' }} />
+                            <Stack.Screen name="+not-found" />
+                        </Stack>
+                    </QueryClientProvider>
+                </ThemeProvider>
+            </SafeAreaProvider>
         </GestureHandlerRootView>
     );
 }

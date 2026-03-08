@@ -3,10 +3,19 @@
 @tailwind utilities;
 
 @layer base {
-    body {
-        background-color: #1A1A1A;
-        /* metallic.black */
-        color: #E0E0E0;
-        /* silver.light */
-    }
+  :root {
+    --background: #1A1A1A;
+    --surface: #2D2D2D;
+    --surface-hover: #3D3D3D;
+    --text-primary: #E0E0E0;
+    --text-secondary: #A1A1AA;
+    --text-muted: #71717A;
+    --border: #3F3F46;
+    --accent: #3B82F6;
+    --accent-foreground: #FFFFFF;
+    --metallic-black: #1A1A1A;
+    --metallic-dark: #2D2D2D;
+    --nav-bg: #1A1A1A;
+    --nav-border: #333333;
+  }
 }

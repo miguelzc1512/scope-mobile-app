@@ -10,7 +10,7 @@ const Card = React.forwardRef<View, CardProps>(({ className, ...props }, ref) =>
     <View
         ref={ref}
         className={cn(
-            "rounded-2xl border border-gray-800 bg-[#1A1A1A] shadow-sm", // metallic.black
+            "rounded-2xl border border-border bg-surface shadow-sm",
             className
         )}
         {...props}
@@ -30,7 +30,7 @@ CardHeader.displayName = "CardHeader";
 const CardTitle = React.forwardRef<Text, CardProps>(({ className, ...props }, ref) => (
     <Text
         ref={ref as unknown as React.ForwardedRef<Text>}
-        className={cn("font-semibold leading-none tracking-tight text-[#E0E0E0] text-xl", className)}
+        className={cn("font-semibold leading-none tracking-tight text-primary text-xl", className)}
         {...props}
     />
 ));
@@ -39,7 +39,7 @@ CardTitle.displayName = "CardTitle";
 const CardDescription = React.forwardRef<Text, CardProps>(({ className, ...props }, ref) => (
     <Text
         ref={ref as unknown as React.ForwardedRef<Text>}
-        className={cn("text-sm text-gray-400 mt-1", className)}
+        className={cn("text-sm text-secondary mt-1", className)}
         {...props}
     />
 ));

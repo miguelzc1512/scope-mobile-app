@@ -10,10 +10,15 @@ import { AddSubscriptionModal } from '../../components/commitments/AddSubscripti
 import { Plus, Eye, EyeOff } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
+import { useColorScheme } from 'nativewind';
+import { Colors } from '../../utils/theme';
 import type { CreditCard, Commitment } from '../../types';
 
 export default function CardsScreen() {
     const { isGhostMode, toggleGhostMode } = useAppStore();
+    const { colorScheme } = useColorScheme();
+    const isDark = colorScheme === 'dark';
+    const theme = isDark ? Colors.dark : Colors.light;
 
     // In a real app, these would come from the store
     const [cards, setCards] = useState<CreditCard[]>([
@@ -83,7 +88,7 @@ export default function CardsScreen() {
     const insets = useSafeAreaInsets();
 
     return (
-        <View className="flex-1 bg-black">
+        <View className="flex-1 bg-background">
             {/* Standard LiquidGlass Header */}
             <View
                 style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
@@ -91,14 +96,14 @@ export default function CardsScreen() {
             >
                 <LiquidGlass
                     intensity={100}
-                    tint="systemThinMaterialDark"
+                    tint={"systemThinMaterialDark"}
                     borderRadius={32}
                     className="flex-row items-center px-8 h-[64px] gap-2"
                 >
                     <View className="flex-row items-center gap-2">
-                        <Text className="text-2xl font-extrabold text-[#E0E0E0] tracking-tight">Tarjetas</Text>
-                        <View className="bg-white/10 px-2 py-0.5 rounded-full">
-                            <Text className="text-[10px] text-gray-400 font-bold uppercase tracking-widest leading-3">{cards.length}</Text>
+                        <Text className="text-2xl font-extrabold text-primary tracking-tight">Tarjetas</Text>
+                        <View className="bg-surface px-2 py-0.5 rounded-full border border-border">
+                            <Text className="text-[10px] text-secondary font-bold uppercase tracking-widest leading-3">{cards.length}</Text>
                         </View>
                     </View>
                 </LiquidGlass>
@@ -110,16 +115,16 @@ export default function CardsScreen() {
                     className="flex-row items-center gap-6 rounded-full px-6 h-[64px]"
                 >
                     <TouchableOpacity
-                        className="w-10 h-10 rounded-full bg-white/5 items-center justify-center"
+                        className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => toggleGhostMode()}
                     >
-                        {isGhostMode ? <EyeOff color="#E0E0E0" size={20} /> : <Eye color="#E0E0E0" size={20} />}
+                        {isGhostMode ? <EyeOff color={theme.textPrimary} size={20} /> : <Eye color={theme.textPrimary} size={20} />}
                     </TouchableOpacity>
                     <TouchableOpacity
-                        className="w-10 h-10 rounded-full bg-white/5 items-center justify-center"
+                        className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
                         onPress={() => setShowAddModal(true)}
                     >
-                        <Plus color="#E0E0E0" size={20} />
+                        <Plus color={theme.textPrimary} size={20} />
                     </TouchableOpacity>
                 </LiquidGlass>
             </View>
@@ -146,15 +151,15 @@ export default function CardsScreen() {
                             <View className="mt-4 px-2">
                                 <View className="flex-row justify-between items-end mb-2">
                                     <View>
-                                        <Text className="text-gray-500 text-[10px] font-bold uppercase tracking-widest">Saldo Utilizado</Text>
-                                        <Text className="text-white font-bold">{isGhostMode ? '••••' : formatCurrency(item.used || 0)}</Text>
+                                        <Text className="text-secondary text-[10px] font-bold uppercase tracking-widest">Saldo Utilizado</Text>
+                                        <Text className="text-primary font-bold">{isGhostMode ? '••••' : formatCurrency(item.used || 0)}</Text>
                                     </View>
                                     <View className="items-end">
-                                        <Text className="text-gray-500 text-[10px] font-bold uppercase tracking-widest">Disponible</Text>
+                                        <Text className="text-secondary text-[10px] font-bold uppercase tracking-widest">Disponible</Text>
                                         <Text className="text-emerald-400 font-bold">{isGhostMode ? '••••' : formatCurrency((item.limit || 0) - (item.used || 0))}</Text>
                                     </View>
                                 </View>
-                                <View className="h-1.5 bg-zinc-900 rounded-full overflow-hidden">
+                                <View className="h-1.5 bg-background rounded-full overflow-hidden">
                                     <View
                                         style={{ width: `${Math.min(usage, 100)}%` }}
                                         className={`h-full ${usage > 80 ? 'bg-rose-500' : usage > 40 ? 'bg-amber-500' : 'bg-emerald-500'}`}

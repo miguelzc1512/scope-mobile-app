@@ -8,10 +8,10 @@ const buttonVariants = cva(
     {
         variants: {
             variant: {
-                default: "bg-[#E0E0E0] text-[#1A1A1A]", // bg-silver.light
-                destructive: "bg-red-500",
-                outline: "border border-gray-700 bg-transparent",
-                secondary: "bg-[#2D2D2D]", // metallic.dark
+                default: "bg-surface text-primary",
+                destructive: "bg-rose-500",
+                outline: "border border-border bg-transparent",
+                secondary: "bg-surface text-primary border border-border",
                 ghost: "bg-transparent",
                 link: "bg-transparent",
             },
@@ -34,12 +34,12 @@ const textVariants = cva(
     {
         variants: {
             variant: {
-                default: "text-[#1A1A1A]", // metallic.black
+                default: "text-primary",
                 destructive: "text-white",
-                outline: "text-[#E0E0E0]",
-                secondary: "text-[#E0E0E0]",
-                ghost: "text-[#E0E0E0]",
-                link: "text-[#E0E0E0] underline",
+                outline: "text-primary",
+                secondary: "text-primary",
+                ghost: "text-primary",
+                link: "text-primary underline",
             },
             size: {
                 default: "text-base",
@@ -64,6 +64,9 @@ export interface ButtonProps
 
 const Button = React.forwardRef<React.ElementRef<typeof TouchableOpacity>, ButtonProps>(
     ({ className, variant, size, label, loading, children, style, ...props }, ref) => {
+        // Isolation fix: Rely on tailwind classes for colors or pass theme as prop
+        // Removing useColorScheme here to prevent context crashes during theme swap
+
         return (
             <TouchableOpacity
                 ref={ref}
@@ -73,7 +76,7 @@ const Button = React.forwardRef<React.ElementRef<typeof TouchableOpacity>, Butto
                 {...props}
             >
                 {loading ? (
-                    <ActivityIndicator color={variant === 'default' ? '#1A1A1A' : '#E0E0E0'} />
+                    <ActivityIndicator color="#E0E0E0" />
                 ) : children ? (
                     children
                 ) : (

@@ -10,11 +10,14 @@ import {
     DollarSign,
     LogOut,
     ChevronRight,
-    Moon,
-    UserCircle
+    CreditCard,
+    UserCircle,
 } from 'lucide-react-native';
 
-import { useAppStore } from '../../store/appStore';
+import { useAppStore, getTotalIncome } from '../../store/appStore';
+
+import { IncomeManagerModal } from './IncomeManagerModal';
+import { SubscriptionPlanModal } from './SubscriptionPlanModal';
 import { formatCurrency } from '../../utils/currency';
 
 interface UserSettingsModalProps {
@@ -23,8 +26,11 @@ interface UserSettingsModalProps {
 }
 
 export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
-    const { isGhostMode, toggleGhostMode, language, setLanguage, primaryIncome, setPrimaryIncome } = useAppStore();
-    const [notifications, setNotifications] = React.useState(true);
+    const { isGhostMode, toggleGhostMode, language, setLanguage, incomes, currentPlan } = useAppStore();
+    const [isIncomeModalOpen, setIsIncomeModalOpen] = React.useState(false);
+    const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = React.useState(false);
+
+    const totalIncome = React.useMemo(() => getTotalIncome(incomes), [incomes]);
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Configuración">
@@ -45,7 +51,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
 
                     <View className="bg-[#1A1A1A] rounded-[24px] overflow-hidden border border-zinc-800">
                         {/* Ghost Mode Toggle */}
-                        <View className="flex-row items-center justify-between p-4 border-b border-zinc-800/50">
+                        <View className="flex-row items-center justify-between p-4">
                             <View className="flex-row items-center">
                                 <View className="p-2 bg-zinc-800 rounded-xl mr-3">
                                     <Shield size={18} color="#E0E0E0" />
@@ -63,21 +69,22 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                             />
                         </View>
 
-                        {/* Notifications */}
-                        <View className="flex-row items-center justify-between p-4 border-b border-zinc-800/50">
+                        {/* Subscription Plan */}
+                        <TouchableOpacity
+                            className="flex-row items-center justify-between p-4 border-t border-zinc-800/50"
+                            onPress={() => setIsSubscriptionModalOpen(true)}
+                        >
                             <View className="flex-row items-center">
                                 <View className="p-2 bg-zinc-800 rounded-xl mr-3">
-                                    <Bell size={18} color="#E0E0E0" />
+                                    <CreditCard size={18} color="#E0E0E0" />
                                 </View>
-                                <Text className="text-white font-medium">Notificaciones</Text>
+                                <View>
+                                    <Text className="text-white font-medium">Plan de Suscripción</Text>
+                                    <Text className="text-zinc-500 text-[10px]">{currentPlan}</Text>
+                                </View>
                             </View>
-                            <Switch
-                                value={notifications}
-                                onValueChange={setNotifications}
-                                trackColor={{ false: '#333', true: '#E0E0E0' }}
-                                thumbColor={notifications ? '#000' : '#888'}
-                            />
-                        </View>
+                            <ChevronRight size={16} color="#444" />
+                        </TouchableOpacity>
                     </View>
                 </View>
 
@@ -89,11 +96,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                         {/* Income Manager */}
                         <TouchableOpacity
                             className="flex-row items-center justify-between p-4 border-b border-zinc-800/50"
-                            onPress={() => {
-                                // Simplified Income Manager
-                                const newIncome = primaryIncome + 5000;
-                                setPrimaryIncome(newIncome > 150000 ? 50000 : newIncome);
-                            }}
+                            onPress={() => setIsIncomeModalOpen(true)}
                         >
                             <View className="flex-row items-center">
                                 <View className="p-2 bg-zinc-800 rounded-xl mr-3">
@@ -101,7 +104,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                                 </View>
                                 <View>
                                     <Text className="text-white font-medium">Income Manager</Text>
-                                    <Text className="text-zinc-500 text-[10px]">Ingreso: {formatCurrency(primaryIncome)}</Text>
+                                    <Text className="text-zinc-500 text-[10px]">Total: {formatCurrency(totalIncome)} ({incomes.length})</Text>
                                 </View>
                             </View>
                             <ChevronRight size={16} color="#444" />
@@ -140,6 +143,16 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                 />
 
             </ScrollView>
+
+            <IncomeManagerModal
+                isOpen={isIncomeModalOpen}
+                onClose={() => setIsIncomeModalOpen(false)}
+            />
+
+            <SubscriptionPlanModal
+                isOpen={isSubscriptionModalOpen}
+                onClose={() => setIsSubscriptionModalOpen(false)}
+            />
         </Modal>
     );
 }
