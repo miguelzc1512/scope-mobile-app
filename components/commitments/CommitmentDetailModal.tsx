@@ -40,6 +40,11 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
     const progress = commitment.totalMonths ? (paymentsMade / commitment.totalMonths) * 100 : 0;
     const remaining = commitment.totalMonths ? commitment.totalMonths - paymentsMade : 0;
 
+    // Calculate total amount if it's a debt with months
+    const totalAmount = commitment.type === 'debt' && commitment.totalMonths
+        ? commitment.monthlyAmount * commitment.totalMonths
+        : commitment.totalAmount || 0;
+
     const endsDate = new Date(start);
     if (commitment.totalMonths) {
         endsDate.setMonth(endsDate.getMonth() + commitment.totalMonths);
@@ -106,6 +111,12 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
 
                     {commitment.type === 'debt' && (
                         <>
+                            <View className="flex-row justify-between mb-2">
+                                <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest">Monto Total</Text>
+                                <Text style={{ color: colors.textPrimary }} className="text-sm font-black">
+                                    ${totalAmount.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
+                                </Text>
+                            </View>
                             <View style={{ backgroundColor: colors.surfaceHover }} className="h-2 rounded-full overflow-hidden mb-3">
                                 <View style={{ width: `${progress}%`, backgroundColor: colors.textPrimary }} className="h-full" />
                             </View>

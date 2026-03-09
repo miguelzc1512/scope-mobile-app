@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, Alert, LayoutAnimation } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import {
@@ -53,6 +53,7 @@ export function CardDetailModal({
     // State for nested commitment detail
     const [selectedCommitment, setSelectedCommitment] = React.useState<Commitment | null>(null);
     const [isCommitmentDetailOpen, setIsCommitmentDetailOpen] = React.useState(false);
+    const [showAllCardCommitments, setShowAllCardCommitments] = React.useState(false);
 
     if (!card) return null;
 
@@ -172,21 +173,42 @@ export function CardDetailModal({
                         <Text style={{ color: colors.textPrimary }} className="text-lg font-black">{isGhostMode ? '••••' : formatCurrency(monthlyTotal)}</Text>
                     </View>
 
-                    {filteredCommitments.length > 0 ? (
-                        <View className="gap-3">
-                            {filteredCommitments.map(commit => (
-                                <CommitmentItem
-                                    key={commit.id}
-                                    commitment={commit}
-                                    onClick={() => handleCommitmentClick(commit)}
-                                />
-                            ))}
-                        </View>
-                    ) : (
-                        <View style={{ backgroundColor: colors.surface, borderStyle: 'dashed', borderColor: colors.border }} className="py-10 rounded-3xl items-center border">
-                            <Text style={{ color: colors.textMuted }} className="text-[11px] font-medium">No hay cargos proyectados para este mes</Text>
-                        </View>
-                    )}
+                    {(() => {
+                        if (filteredCommitments.length === 0) {
+                            return (
+                                <View style={{ backgroundColor: colors.surface, borderStyle: 'dashed', borderColor: colors.border }} className="py-10 rounded-3xl items-center border">
+                                    <Text style={{ color: colors.textMuted }} className="text-[11px] font-medium">No hay cargos proyectados para este mes</Text>
+                                </View>
+                            );
+                        }
+
+                        const displayedCommitments = showAllCardCommitments ? filteredCommitments : filteredCommitments.slice(0, 3);
+
+                        return (
+                            <View className="gap-3">
+                                {displayedCommitments.map(commit => (
+                                    <CommitmentItem
+                                        key={commit.id}
+                                        commitment={commit}
+                                        onClick={() => handleCommitmentClick(commit)}
+                                    />
+                                ))}
+                                {filteredCommitments.length > 3 && (
+                                    <TouchableOpacity
+                                        onPress={() => {
+                                            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                            setShowAllCardCommitments(!showAllCardCommitments);
+                                        }}
+                                        className="py-2 items-center justify-center mt-1"
+                                    >
+                                        <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest">
+                                            {showAllCardCommitments ? 'Ver menos' : `Ver ${filteredCommitments.length - 3} más`}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </View>
+                        );
+                    })()}
                 </View>
 
                 {/* Level 1: Primary Actions (Gasto / Suscripción) */}

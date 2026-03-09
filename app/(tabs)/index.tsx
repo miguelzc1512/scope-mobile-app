@@ -44,6 +44,12 @@ export default function DashboardScreen() {
     const [editingCommitment, setEditingCommitment] = useState<Commitment | null>(null);
     const [showPremiumModal, setShowPremiumModal] = useState(false);
     const [premiumFeature, setPremiumFeature] = useState<{ name: string, limit: number }>({ name: '', limit: 0 });
+    const [showAllDebts, setShowAllDebts] = useState(false);
+    const [showAllSubs, setShowAllSubs] = useState(false);
+
+    // Configurar periodo inicial basado en el plan
+    const initialChartPeriod = PLAN_LIMITS[currentPlan]?.timelineMonths || 6;
+    const [chartPeriod, setChartPeriod] = useState(initialChartPeriod);
 
     const now = new Date();
     const totals = useMemo(() =>
@@ -227,12 +233,13 @@ export default function DashboardScreen() {
                 {/* Timeline Chart */}
                 <View className="mb-8">
                     <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-2 px-2 tracking-tight">Libertad Financiera</Text>
-                    <Text style={{ color: colors.textSecondary }} className="text-sm mb-4 px-2">Proyección a 24 meses (Libre vs Deudas)</Text>
+                    <Text style={{ color: colors.textSecondary }} className="text-sm mb-4 px-2">Proyección a {chartPeriod} meses (Libre vs Deudas)</Text>
                     <Card className="border-0 bg-surface p-2">
                         <FinancialFreedomChart
                             commitments={commitments as any}
                             monthlyIncome={totalIncome}
                             months={12}
+                            onPeriodChange={setChartPeriod}
                         />
                     </Card>
 
@@ -289,38 +296,82 @@ export default function DashboardScreen() {
                 {/* Dividir la lista en dos secciones */}
                 <View className="mb-8">
                     <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-4 px-2 tracking-tight">Compromisos Activos</Text>
-                    {commitments.filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type !== 'subscription').length > 0 ? (
-                        commitments
-                            .filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type !== 'subscription')
-                            .map(commit => (
-                                <CommitmentItem
-                                    key={commit.id}
-                                    commitment={commit}
-                                    card={cards.find(card => card.id === commit.cardId)}
-                                    onClick={() => handleItemClick(commit)}
-                                />
-                            ))
-                    ) : (
-                        <Text className="text-gray-500 px-2 italic text-sm">No tienes compromisos activos registrados.</Text>
-                    )}
+                    {(() => {
+                        const activeDebts = commitments.filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type !== 'subscription');
+                        if (activeDebts.length === 0) {
+                            return <Text className="text-gray-500 px-2 italic text-sm">No tienes compromisos activos registrados.</Text>;
+                        }
+
+                        const displayedDebts = showAllDebts ? activeDebts : activeDebts.slice(0, 3);
+
+                        return (
+                            <>
+                                {displayedDebts.map(commit => (
+                                    <CommitmentItem
+                                        key={commit.id}
+                                        commitment={commit}
+                                        card={cards.find(card => card.id === commit.cardId)}
+                                        onClick={() => handleItemClick(commit)}
+                                    />
+                                ))}
+                                {activeDebts.length > 3 && (
+                                    <TouchableOpacity
+                                        onPress={() => {
+                                            Haptics.selectionAsync();
+                                            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                            setShowAllDebts(!showAllDebts);
+                                        }}
+                                        className="py-3 items-center justify-center border-t border-border mt-2"
+                                        style={{ borderColor: colors.border }}
+                                    >
+                                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest">
+                                            {showAllDebts ? 'Ver menos' : `Ver ${activeDebts.length - 3} más`}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </>
+                        );
+                    })()}
                 </View>
 
                 <View className="mb-12">
                     <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-4 px-2 tracking-tight">Suscripciones</Text>
-                    {commitments.filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type === 'subscription').length > 0 ? (
-                        commitments
-                            .filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type === 'subscription')
-                            .map(commit => (
-                                <CommitmentItem
-                                    key={commit.id}
-                                    commitment={commit}
-                                    card={cards.find(card => card.id === commit.cardId)}
-                                    onClick={() => handleItemClick(commit)}
-                                />
-                            ))
-                    ) : (
-                        <Text className="text-gray-500 px-2 italic text-sm">No tienes suscripciones activas registradas.</Text>
-                    )}
+                    {(() => {
+                        const activeSubs = commitments.filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type === 'subscription');
+                        if (activeSubs.length === 0) {
+                            return <Text className="text-gray-500 px-2 italic text-sm">No tienes suscripciones activas registradas.</Text>;
+                        }
+
+                        const displayedSubs = showAllSubs ? activeSubs : activeSubs.slice(0, 3);
+
+                        return (
+                            <>
+                                {displayedSubs.map(commit => (
+                                    <CommitmentItem
+                                        key={commit.id}
+                                        commitment={commit}
+                                        card={cards.find(card => card.id === commit.cardId)}
+                                        onClick={() => handleItemClick(commit)}
+                                    />
+                                ))}
+                                {activeSubs.length > 3 && (
+                                    <TouchableOpacity
+                                        onPress={() => {
+                                            Haptics.selectionAsync();
+                                            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                            setShowAllSubs(!showAllSubs);
+                                        }}
+                                        className="py-3 items-center justify-center border-t border-border mt-2"
+                                        style={{ borderColor: colors.border }}
+                                    >
+                                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest">
+                                            {showAllSubs ? 'Ver menos' : `Ver ${activeSubs.length - 3} más`}
+                                        </Text>
+                                    </TouchableOpacity>
+                                )}
+                            </>
+                        );
+                    })()}
                 </View>
 
 
@@ -362,6 +413,16 @@ export default function DashboardScreen() {
                 onClose={() => setShowSimulator(false)}
                 monthlyIncome={totalIncome}
                 currentCommitted={dummyCommitted}
+                onRegistrar={(amount, months) => {
+                    setEditingCommitment({
+                        type: 'debt',
+                        totalAmount: amount,
+                        totalMonths: months
+                    } as any);
+                    setTimeout(() => {
+                        setShowAddModal(true);
+                    }, 350);
+                }}
             />
 
             <CommitmentDetailModal

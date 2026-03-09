@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, TouchableOpacity, TextInput, ActivityIndicator, StyleSheet, Platform } from 'react-native';
 import { useTheme } from '../../context/ThemeContext';
 import { Modal } from '../ui/Modal';
-import { CreditCard as CardIcon, Calendar, Info } from 'lucide-react-native';
+import { CreditCard as CardIcon, Calendar as CalendarIcon, Info, CalendarDays } from 'lucide-react-native';
+import { Calendar } from 'react-native-calendars';
 import type { Commitment, CreditCard } from '../../types';
 
 interface AddCommitmentModalProps {
@@ -22,6 +23,10 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
+    const initialDateStr = new Date().toISOString().split('T')[0];
+    const [expenseDate, setExpenseDate] = useState(initialDateStr);
+    const [showCalendar, setShowCalendar] = useState(false);
+
     React.useEffect(() => {
         if (isOpen) {
             if (initialData) {
@@ -29,11 +34,16 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
                 setTotalAmount(initialData.totalAmount?.toString() || '');
                 setMonths(initialData.totalMonths?.toString() || '');
                 setSelectedCardId(initialData.cardId || '');
+                const d = initialData.startDate ? new Date(initialData.startDate) : new Date();
+                setExpenseDate(d.toISOString().split('T')[0]);
+                setShowCalendar(false);
             } else {
                 setName('');
                 setTotalAmount('');
                 setMonths('');
                 setSelectedCardId('');
+                setExpenseDate(new Date().toISOString().split('T')[0]);
+                setShowCalendar(false);
             }
             setError('');
         }
@@ -58,7 +68,7 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
                 totalAmount: total,
                 monthlyAmount: total / totalMonths,
                 totalMonths,
-                startDate: initialData?.startDate || new Date(),
+                startDate: new Date(expenseDate + 'T12:00:00Z'),
                 active: true,
                 cardId: selectedCardId || undefined
             };
@@ -75,6 +85,7 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
     const handleClose = () => {
         setName(''); setTotalAmount(''); setMonths('');
         setSelectedCardId(''); setError(''); setLoading(false);
+        setShowCalendar(false);
         onClose();
     };
 
@@ -83,7 +94,7 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
         ? (parseFloat(totalAmount) / parseInt(months)).toFixed(2) : null;
 
     return (
-        <Modal isOpen={isOpen} onClose={handleClose} title={initialData ? "Editar Compromiso" : "Nuevo Compromiso"}>
+        <Modal isOpen={isOpen} onClose={handleClose} title={initialData?.id ? "Editar Compromiso" : "Nuevo Compromiso"}>
             {error ? (
                 <View style={s.errorBox}>
                     <Text style={s.errorText}>{error}</Text>
@@ -133,6 +144,44 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
                 </View>
             </View>
 
+            {/* DATE */}
+            <Text style={[s.label, { color: colors.textSecondary }]}>Fecha de Inicio</Text>
+            <TouchableOpacity
+                onPress={() => setShowCalendar(!showCalendar)}
+                style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, flexDirection: 'row', alignItems: 'center' }]}
+            >
+                <CalendarDays color={isDark ? "#52525B" : "#A1A1AA"} size={18} style={{ marginRight: 10 }} />
+                <Text style={{ color: colors.textPrimary, fontSize: 16 }}>{expenseDate.split('-').reverse().join('/')}</Text>
+            </TouchableOpacity>
+
+            {showCalendar && (
+                <View style={[s.calendarWrapper, { backgroundColor: isDark ? '#1A1A1A' : '#FFFFFF', borderColor: isDark ? '#27272A' : '#E4E4E7' }]}>
+                    <Calendar
+                        current={expenseDate}
+                        onDayPress={(day: any) => {
+                            setExpenseDate(day.dateString);
+                            setShowCalendar(false);
+                        }}
+                        markedDates={{
+                            [expenseDate]: { selected: true, selectedColor: isDark ? '#FFFFFF' : '#000000', selectedTextColor: isDark ? '#000000' : '#FFFFFF' }
+                        }}
+                        theme={{
+                            backgroundColor: isDark ? '#1A1A1A' : '#FFFFFF',
+                            calendarBackground: isDark ? '#1A1A1A' : '#FFFFFF',
+                            textSectionTitleColor: '#71717A',
+                            selectedDayBackgroundColor: isDark ? '#FFFFFF' : '#000000',
+                            selectedDayTextColor: isDark ? '#000000' : '#FFFFFF',
+                            todayTextColor: isDark ? '#FFFFFF' : '#000000',
+                            dayTextColor: isDark ? '#E0E0E0' : '#27272A',
+                            textDisabledColor: isDark ? '#3F3F46' : '#D4D4D8',
+                            arrowColor: isDark ? '#FFFFFF' : '#000000',
+                            monthTextColor: isDark ? '#FFFFFF' : '#000000',
+                            textMonthFontWeight: 'bold',
+                        }}
+                    />
+                </View>
+            )}
+
             {/* Card Selector */}
             {cards.length > 0 && (
                 <View style={{ marginBottom: 20 }}>
@@ -168,7 +217,7 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
                         <Text style={{ color: colors.textSecondary, fontSize: 10, textTransform: 'uppercase', fontWeight: 'bold' }}>Pago Mensual</Text>
                         <Text style={{ color: colors.textPrimary, fontWeight: '900', fontSize: 24, marginTop: 2 }}>${monthlyPreview}</Text>
                     </View>
-                    <Calendar size={20} color="#3B82F6" opacity={0.5} />
+                    <CalendarIcon size={20} color="#3B82F6" opacity={0.5} />
                 </View>
             )}
 
@@ -212,4 +261,14 @@ const s = StyleSheet.create({
     btnPrimary: { flex: 2, paddingVertical: 16, borderRadius: 14, backgroundColor: '#E0E0E0', alignItems: 'center' },
     btnTextOutline: { color: '#9CA3AF', fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase' },
     btnTextPrimary: { color: '#000', fontWeight: 'bold', fontSize: 12, textTransform: 'uppercase' },
+    calendarWrapper: {
+        backgroundColor: '#1A1A1A',
+        borderRadius: 16,
+        padding: 8,
+        marginTop: -8,
+        marginBottom: 20,
+        borderWidth: 1,
+        borderColor: '#27272A',
+        overflow: 'hidden',
+    },
 });

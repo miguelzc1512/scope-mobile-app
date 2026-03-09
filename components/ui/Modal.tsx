@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { X } from 'lucide-react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../context/ThemeContext';
 import Animated, {
     useSharedValue,
@@ -35,6 +36,12 @@ interface ModalProps {
     hideHeader?: boolean;
 }
 
+const SPRING_CONFIG = {
+    damping: 20,
+    stiffness: 150,
+    mass: 0.8,
+};
+
 export function Modal({ isOpen, onClose, title, description, children, backgroundColor, hideHeader }: ModalProps) {
     const contextInsets = React.useContext(SafeAreaInsetsContext);
     // Surgical fix: Use context directly to avoid hook throwing if provider is missing
@@ -46,10 +53,7 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
 
     const internalClose = () => {
         opacity.value = withTiming(0, { duration: 250 });
-        translateY.value = withTiming(SCREEN_HEIGHT, {
-            duration: 300,
-            easing: Easing.in(Easing.cubic)
-        }, (finished) => {
+        translateY.value = withSpring(SCREEN_HEIGHT, SPRING_CONFIG, (finished) => {
             if (finished) {
                 runOnJS(setVisible)(false);
                 runOnJS(onClose)();
@@ -61,17 +65,10 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
         if (isOpen) {
             setVisible(true);
             opacity.value = withTiming(1, { duration: 300 });
-            translateY.value = withTiming(0, {
-                duration: 400,
-                easing: Easing.out(Easing.cubic)
-            });
+            translateY.value = withSpring(0, SPRING_CONFIG);
         } else {
-            // Triggered from outside (e.g. state change)
             opacity.value = withTiming(0, { duration: 250 });
-            translateY.value = withTiming(SCREEN_HEIGHT, {
-                duration: 300,
-                easing: Easing.in(Easing.cubic)
-            }, (finished) => {
+            translateY.value = withSpring(SCREEN_HEIGHT, SPRING_CONFIG, (finished) => {
                 if (finished) {
                     runOnJS(setVisible)(false);
                 }
@@ -80,28 +77,34 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
     }, [isOpen]);
 
     // Pan Responder for swipe to close gesture
+    const [hasThresholdHapticThrown, setHasThresholdHapticThrown] = useState(false);
+
     const panResponder = useRef(
         PanResponder.create({
             onStartShouldSetPanResponder: () => true,
             onMoveShouldSetPanResponder: (evt, gestureState) => {
-                // Only capture if dragging down sufficiently (prevent capturing horizontal scrolls or taps)
-                return gestureState.dy > 5;
+                return Math.abs(gestureState.dy) > 5;
             },
             onPanResponderMove: (evt, gestureState) => {
                 if (gestureState.dy > 0) {
                     translateY.value = gestureState.dy;
+
+                    // Throttle haptic feedback when crossing the threshold
+                    if (gestureState.dy > 100 && !hasThresholdHapticThrown) {
+                        Haptics.selectionAsync();
+                        setHasThresholdHapticThrown(true);
+                    } else if (gestureState.dy <= 100 && hasThresholdHapticThrown) {
+                        setHasThresholdHapticThrown(false);
+                    }
                 }
             },
             onPanResponderRelease: (evt, gestureState) => {
-                if (gestureState.dy > 100 || gestureState.vy > 1.5) {
-                    // Close
+                setHasThresholdHapticThrown(false);
+                if (gestureState.dy > 100 || gestureState.vy > 1.2) {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     internalClose();
                 } else {
-                    // Snap back seamlessly without bounce
-                    translateY.value = withTiming(0, {
-                        duration: 300,
-                        easing: Easing.out(Easing.cubic)
-                    });
+                    translateY.value = withSpring(0, SPRING_CONFIG);
                 }
             }
         })
@@ -147,37 +150,52 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                             { backgroundColor: theme.surface },
                             backgroundColor ? { backgroundColor } : null
                         ]}>
-                            {/* Grabber Area (Draggable) */}
-                            <View {...panResponder.panHandlers} style={ms.grabberContainer}>
-                                <View style={[
-                                    ms.grabber,
-                                    { backgroundColor: theme.border },
-                                    backgroundColor === 'white' ? { backgroundColor: '#E4E4E7' } : null
-                                ]} />
-                            </View>
+                            {/* Background filler to hide dark backdrop during keyboard animation */}
+                            <View
+                                style={{
+                                    position: 'absolute',
+                                    top: '100%',
+                                    left: 0,
+                                    right: 0,
+                                    height: SCREEN_HEIGHT,
+                                    backgroundColor: backgroundColor || theme.surface,
+                                }}
+                            />
 
-                            {!hideHeader && (
-                                <View style={ms.iosHeader}>
-                                    <View style={{ flex: 1 }}>
-                                        <Text style={[ms.title, { color: theme.textPrimary }]}>{title}</Text>
-                                        {description && (
-                                            <Text style={[ms.description, { color: theme.textSecondary }]}>{description}</Text>
-                                        )}
-                                    </View>
-                                    <Pressable
-                                        onPress={internalClose}
-                                        style={({ pressed }) => [
-                                            ms.closeBtn,
-                                            {
-                                                opacity: pressed ? 0.7 : 1,
-                                                backgroundColor: theme.surfaceHover
-                                            }
-                                        ]}
-                                    >
-                                        <X color={theme.textPrimary} size={18} />
-                                    </Pressable>
+                            {/* Header Group (Expanded Drag Area) */}
+                            <View {...panResponder.panHandlers}>
+                                {/* Grabber Area (Draggable) */}
+                                <View style={ms.grabberContainer}>
+                                    <View style={[
+                                        ms.grabber,
+                                        { backgroundColor: theme.border },
+                                        backgroundColor === 'white' ? { backgroundColor: '#E4E4E7' } : null
+                                    ]} />
                                 </View>
-                            )}
+
+                                {!hideHeader && (
+                                    <View style={ms.iosHeader}>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={[ms.title, { color: theme.textPrimary }]}>{title}</Text>
+                                            {description && (
+                                                <Text style={[ms.description, { color: theme.textSecondary }]}>{description}</Text>
+                                            )}
+                                        </View>
+                                        <Pressable
+                                            onPress={internalClose}
+                                            style={({ pressed }) => [
+                                                ms.closeBtn,
+                                                {
+                                                    opacity: pressed ? 0.7 : 1,
+                                                    backgroundColor: theme.surfaceHover
+                                                }
+                                            ]}
+                                        >
+                                            <X color={theme.textPrimary} size={18} />
+                                        </Pressable>
+                                    </View>
+                                )}
+                            </View>
 
                             {/* Scrollable Body */}
                             <ScrollView

@@ -1,12 +1,14 @@
 import * as React from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
 import { CreditCard as CardIcon, Pencil, Trash2, Users, ChevronRight } from 'lucide-react-native';
-import { format } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { formatCurrency } from '../../utils/currency';
 import type { Commitment, CreditCard } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { COLOR_DEFINITIONS } from '../cards/HolographicCard';
+
+import * as Haptics from 'expo-haptics';
 
 interface CommitmentItemProps {
     commitment: Commitment;
@@ -28,10 +30,16 @@ const getContrastColor = (hexcolor: string) => {
 export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: CommitmentItemProps) {
     const { colors, isDark } = useTheme();
     const now = new Date();
-    const start = new Date(commitment.startDate);
+    const parsedStart = typeof commitment.startDate === 'string'
+        ? parseISO(commitment.startDate as string)
+        : commitment.startDate;
+    const start = isValid(parsedStart) ? (parsedStart as Date) : new Date();
 
-    const diffMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
-    const paymentsMade = Math.min(Math.max(diffMonths, 0), commitment.totalMonths || 1);
+    let diffMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+    // Some logic to ensure payments made corresponds well:
+    // If diffMonths < 0, it means it starts in the future (0 payments).
+    // Let's ensure mathematically it doesn't give NaN.
+    const paymentsMade = Math.min(Math.max(diffMonths >= 0 ? diffMonths + 1 : 0, 0), commitment.totalMonths || 1);
     const progress = commitment.totalMonths ? (paymentsMade / commitment.totalMonths) * 100 : 0;
 
     const remainingMonths = commitment.totalMonths ? (commitment.totalMonths - paymentsMade) : 0;
@@ -46,8 +54,11 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
     return (
         <TouchableOpacity
             activeOpacity={0.7}
-            onPress={onClick}
-            className="flex-row items-center justify-between p-5 mb-3 bg-surface rounded-[24px] relative overflow-hidden border border-border"
+            onPress={() => {
+                Haptics.selectionAsync();
+                onClick?.();
+            }}
+            className="flex-row items-center justify-between p-4 py-5 mb-3 bg-surface rounded-[24px] relative overflow-hidden border border-border"
         >
             {/* Upper Right Badges */}
             {card && !isShared && (
@@ -73,7 +84,7 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
             )}
 
             {/* Left Column: Name & Category Info */}
-            <View className="flex-1 pr-3">
+            <View className="flex-1 pr-3 mt-1">
                 <Text style={{ color: colors.textPrimary }} className="font-bold text-[17px] mb-0.5" numberOfLines={1}>
                     {commitment.name}
                 </Text>
@@ -91,17 +102,28 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
             </View>
 
             {/* Right Column: Amount & Details Indicator */}
-            <View className="flex-row items-center">
+            <View className={`flex-row items-center ${card || isShared ? 'mt-5' : 'mt-0'}`}>
                 <View className="items-end mr-3">
-                    <Text style={{ color: colors.textPrimary }} className="font-bold text-lg">
+                    <Text style={{ color: colors.textPrimary, marginBottom: 2 }} className="font-bold text-lg">
                         {formatCurrency(commitment.monthlyAmount)}
                     </Text>
 
                     {!isShared && commitment.type !== 'subscription' && (
-                        <View className="mt-1.5 h-1 w-14 bg-surface-hover rounded-full overflow-hidden">
+                        <View style={{
+                            marginTop: 2,
+                            height: 4,
+                            width: 60,
+                            backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)',
+                            borderRadius: 2,
+                            overflow: 'hidden'
+                        }}>
                             <View
-                                className="h-full bg-primary"
-                                style={{ width: `${progress}%`, opacity: 0.8 }}
+                                style={{
+                                    height: '100%',
+                                    backgroundColor: colors.textPrimary,
+                                    width: `${progress || 0}%`,
+                                    opacity: 0.8
+                                }}
                             />
                         </View>
                     )}

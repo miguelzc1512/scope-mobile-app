@@ -10,6 +10,7 @@ import { formatCurrency } from '../../utils/currency';
 import { Commitment } from '../../types';
 import { isCommitmentActiveInMonth } from '../../utils/financeUtils';
 import { useAppStore } from '../../store/appStore';
+import { useTheme } from '../../context/ThemeContext';
 import { PLAN_LIMITS } from '../../utils/planLimits';
 import { PremiumFeatureModal } from '../ui/PremiumFeatureModal';
 
@@ -17,9 +18,10 @@ interface FinancialFreedomChartProps {
     commitments: Commitment[];
     monthlyIncome: number;
     months?: number;
+    onPeriodChange?: (months: number) => void;
 }
 
-const ActiveIndicatorLine = ({ xPosition, top, bottom }: { xPosition: SharedValue<number>, top: number, bottom: number }) => {
+const ActiveIndicatorLine = ({ xPosition, top, bottom, isDark }: { xPosition: SharedValue<number>, top: number, bottom: number, isDark: boolean }) => {
     const path = useDerivedValue(() => {
         const p = Skia.Path.Make();
         p.moveTo(xPosition.value, top);
@@ -27,18 +29,30 @@ const ActiveIndicatorLine = ({ xPosition, top, bottom }: { xPosition: SharedValu
         return p;
     }, [xPosition, top, bottom]);
 
-    return <Path path={path} color="rgba(255, 255, 255, 0.15)" strokeWidth={1} style="stroke" />;
+    return <Path path={path} color={isDark ? "rgba(255, 255, 255, 0.15)" : "rgba(0, 0, 0, 0.4)"} strokeWidth={1} style="stroke" />;
 };
 
-export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12 }: FinancialFreedomChartProps) {
+export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12, onPeriodChange }: FinancialFreedomChartProps) {
     const font = useFont(require('../../assets/fonts/Roboto-Regular.ttf'), 10);
     const { currentPlan } = useAppStore();
+    const { isDark } = useTheme();
 
-    // Actualizado para omitir el rango de 3 meses
-    const [projectionMonths, setProjectionMonths] = useState(months === 3 ? 6 : months);
+    const planLimit = PLAN_LIMITS[currentPlan]?.timelineMonths || 6;
+    const initialMonths = Math.min(months === 3 ? 6 : months, planLimit);
+    const [projectionMonths, setProjectionMonths] = useState(initialMonths);
     const [activeData, setActiveData] = useState({ name: '', Free: 0, Debts: 0, Subscriptions: 0 });
     const [showPremiumModal, setShowPremiumModal] = useState(false);
     const [premiumFeature, setPremiumFeature] = useState({ name: '', limit: 0 });
+
+    useEffect(() => {
+        setProjectionMonths(Math.min(months === 3 ? 6 : months, planLimit));
+    }, [months, planLimit]);
+
+    useEffect(() => {
+        if (onPeriodChange) {
+            onPeriodChange(projectionMonths);
+        }
+    }, [projectionMonths, onPeriodChange]);
 
     const { state, isActive } = useChartPressState({
         x: "",
@@ -159,7 +173,7 @@ export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12 
 
                             {isActive && (
                                 <>
-                                    <ActiveIndicatorLine xPosition={state.x.position} top={chartBounds.top} bottom={chartBounds.bottom} />
+                                    <ActiveIndicatorLine xPosition={state.x.position} top={chartBounds.top} bottom={chartBounds.bottom} isDark={isDark} />
                                     <Circle cx={state.x.position} cy={state.y.Free.position} r={5} color="#10b981" />
                                     <Circle cx={state.x.position} cy={state.y.Debts.position} r={5} color="#f43f5e" />
                                     <Circle cx={state.x.position} cy={state.y.Subscriptions.position} r={5} color="#f59e0b" />

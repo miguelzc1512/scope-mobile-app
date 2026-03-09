@@ -12,15 +12,18 @@ interface SimulatorModalProps {
     onClose: () => void;
     monthlyIncome: number;
     currentCommitted: number;
+    onRegistrar?: (amount: number, months: number) => void;
 }
 
-export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitted }: SimulatorModalProps) {
+export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitted, onRegistrar }: SimulatorModalProps) {
     const { colors, isDark } = useTheme();
     const [amount, setAmount] = useState('');
     const [months, setMonths] = useState('12');
+    const [customMonths, setCustomMonths] = useState('');
 
+    const activeMonths = months === 'Otro' ? customMonths : months;
     const numAmount = parseFloat(amount) || 0;
-    const numMonths = parseInt(months) || 1;
+    const numMonths = parseInt(activeMonths) || 1;
     const monthlyImpact = numAmount / numMonths;
 
     const newCommitted = currentCommitted + monthlyImpact;
@@ -31,6 +34,7 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
     const handleClose = () => {
         setAmount('');
         setMonths('12');
+        setCustomMonths('');
         onClose();
     };
 
@@ -49,21 +53,21 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
 
                 {/* Inputs */}
                 <View className="space-y-4 mb-8">
-                    <View className="space-y-2">
-                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest px-1">Monto Total</Text>
+                    <View className="space-y-4">
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest px-1 pb-4">Monto Total</Text>
                         <Input
                             placeholder="0.00"
                             keyboardType="numeric"
                             value={amount}
                             onChangeText={setAmount}
-                            className="text-lg"
+                            className="text-lg pb-2"
                         />
                     </View>
 
-                    <View className="space-y-2">
-                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest px-1">Plazo (Meses)</Text>
-                        <View className="flex-row space-x-2">
-                            {['1', '3', '6', '12', '18', '24'].map((m) => (
+                    <View className="space-y-6">
+                        <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest px-1 pb-4">Plazo (Meses)</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} className="flex-row">
+                            {['1', '3', '6', '12', '18', '24', 'Otro'].map((m) => (
                                 <TouchableOpacity
                                     key={m}
                                     onPress={() => setMonths(m)}
@@ -71,17 +75,29 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
                                         backgroundColor: months === m ? colors.textPrimary : colors.surface,
                                         borderColor: months === m ? colors.textPrimary : colors.border
                                     }}
-                                    className="flex-1 h-12 rounded-xl items-center justify-center border"
+                                    className="h-12 w-16 rounded-xl items-center justify-center border"
                                 >
                                     <Text
                                         style={{ color: months === m ? colors.background : colors.textSecondary }}
-                                        className="font-bold"
+                                        className="font-bold text-xs"
                                     >
                                         {m}
                                     </Text>
                                 </TouchableOpacity>
                             ))}
-                        </View>
+                        </ScrollView>
+                        {months === 'Otro' && (
+                            <Animated.View entering={FadeInUp} className="space-y-4 mt-2">
+                                <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest px-1">Número de Meses</Text>
+                                <Input
+                                    placeholder="Ej. 9"
+                                    keyboardType="numeric"
+                                    value={customMonths}
+                                    onChangeText={setCustomMonths}
+                                    className="pb-2"
+                                />
+                            </Animated.View>
+                        )}
                     </View>
                 </View>
 
@@ -133,16 +149,37 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
                 )}
 
                 <View className="flex-row gap-4 mt-8 pb-4">
-                    <Button variant="outline" className="flex-1" label="Cerrar" onPress={handleClose} />
-                    <Button
-                        variant="default"
-                        className="flex-1"
-                        label="Registrar"
+                    <TouchableOpacity
+                        className="flex-1 h-12 rounded-md flex-row items-center justify-center transition-opacity active:opacity-70 border"
+                        style={{ backgroundColor: isDark ? '#3F3F46' : '#71717A', borderColor: 'transparent' }}
+                        onPress={handleClose}
+                    >
+                        <Text className="text-white text-center font-bold text-base">Cerrar</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        className="flex-1 h-12 rounded-md flex-row items-center justify-center transition-opacity active:opacity-70"
+                        style={{
+                            backgroundColor: numAmount > 0
+                                ? (isDark ? '#FFFFFF' : '#000000')
+                                : (isDark ? '#3F3F46' : '#E4E4E7'),
+                        }}
                         disabled={numAmount <= 0}
                         onPress={() => {
+                            onRegistrar?.(numAmount, numMonths);
                             handleClose();
                         }}
-                    />
+                    >
+                        <Text
+                            style={{
+                                color: numAmount > 0
+                                    ? (isDark ? '#000000' : '#FFFFFF')
+                                    : (isDark ? '#000000ff' : '#ffffffff')
+                            }}
+                            className="text-center font-bold text-base"
+                        >
+                            Registrar
+                        </Text>
+                    </TouchableOpacity>
                 </View>
             </ScrollView>
         </Modal>
