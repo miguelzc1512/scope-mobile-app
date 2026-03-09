@@ -14,10 +14,10 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.scopefinance.app.service"
+      "bundleIdentifier": "com.scopefinance.app"
     },
     "android": {
-      "package": "com.scopefinance.app.service",
+      "package": "com.scopefinance.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",

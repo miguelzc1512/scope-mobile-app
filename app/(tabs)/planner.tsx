@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Platform, TouchableOpacity, TextInput, KeyboardAvoidingView } from 'react-native';
+import { View, Text, ScrollView, Platform, TouchableOpacity, TextInput, KeyboardAvoidingView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card, CardContent } from '../../components/ui/Card';
-import { Plus, Eye, EyeOff, TrendingUp, TrendingDown, ChevronRight, ChevronUp, ChevronDown, Calculator, Trophy, Flame, Info, DollarSign, Target, CreditCard as CardIcon } from 'lucide-react-native';
+import { Plus, Eye, EyeOff, TrendingUp, TrendingDown, ChevronRight, ChevronUp, ChevronDown, Calculator, Trophy, Flame, Info, DollarSign, Target, CreditCard as CardIcon, Lock as LockIcon } from 'lucide-react-native';
+import { BlurView } from 'expo-blur';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
@@ -11,23 +12,36 @@ import * as Haptics from 'expo-haptics';
 import { cn } from '../../utils/cn';
 import { Commitment, Bucket } from '../../types';
 import { AddBucketModal } from '../../components/commitments/AddBucketModal';
+import { calculateFinancialTotals, isCommitmentActiveInMonth } from '../../utils/financeUtils';
+import { PLAN_LIMITS } from '../../utils/planLimits';
+import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 
 export default function PlannerScreen() {
-    const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets, cards } = useAppStore();
+    const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets, cards, currentPlan } = useAppStore();
     const { colors, isDark } = useTheme();
-    const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]);
+
+    const now = new Date();
+    const totals = useMemo(() =>
+        calculateFinancialTotals(commitments, incomes, buckets, now.getMonth(), now.getFullYear()),
+        [commitments, incomes, buckets]
+    );
+
+    const { totalIncome, fixedCosts, operatingBalance, freeToSpend } = totals;
+    // const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]); // Removed
     const insets = useSafeAreaInsets();
     const [activeTab, setActiveTab] = useState<'strategy' | 'buckets'>('strategy');
     const [strategy, setStrategy] = useState<'snowball' | 'avalanche'>('snowball');
     const [showAddBucket, setShowAddBucket] = useState(false);
     const [editingBucket, setEditingBucket] = useState<Bucket | null>(null);
+    const [showPremiumModal, setShowPremiumModal] = useState(false);
+    const [premiumFeature, setPremiumFeature] = useState<{ name: string, limit: number }>({ name: '', limit: 0 });
 
     // Simulator State
     const [selectedDebtId, setSelectedDebtId] = useState<string | null>(null);
     const [extraPayment, setExtraPayment] = useState<string>('');
     const [projectionMonths, setProjectionMonths] = useState(12);
 
-    const debts = commitments.filter(c => c.type === 'debt' && c.active);
+    const debts = commitments.filter(c => c.type === 'debt' && isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()));
 
     // Sorting Logic
     const sortedDebts = [...debts].sort((a, b) => {
@@ -88,9 +102,9 @@ export default function PlannerScreen() {
     const acceleratedStats = selectedDebt ? calculatePayoff(selectedDebt, extraNum) : { months: 0, totalPaid: 0, annualRate: 0 };
     const monthsSaved = Math.max(0, currentStats.months - acceleratedStats.months);
 
-    // Buckets Math
-    const fixedCosts = commitments.reduce((acc, c) => c.active ? acc + c.monthlyAmount : acc, 0);
-    const freeToSpend = Math.max(0, totalIncome - fixedCosts);
+    // Buckets Math - Already calculated in 'totals' following the new unified logic
+    // const fixedCosts = commitments.reduce((acc, c) => c.active ? acc + c.monthlyAmount : acc, 0);
+    // const freeToSpend = Math.max(0, totalIncome - fixedCosts);
     const totalAllocatedPercent = buckets.reduce((acc, b) => acc + b.percentage, 0);
 
     const handleAddBucket = (newBucket: { id?: string; name: string; percentage: number; color: string }) => {
@@ -100,6 +114,13 @@ export default function PlannerScreen() {
             updateBucket(newBucket.id, { name: newBucket.name, percentage: newBucket.percentage, color: newBucket.color });
             setBuckets(updatedBuckets as Bucket[]);
         } else {
+            // Check limit
+            const limit = PLAN_LIMITS[currentPlan].maxBuckets;
+            if (buckets.length >= limit) {
+                setPremiumFeature({ name: 'Savings Buckets', limit });
+                setShowPremiumModal(true);
+                return;
+            }
             // Create new
             const bucketWithId: Bucket = {
                 ...newBucket,
@@ -108,6 +129,16 @@ export default function PlannerScreen() {
             setBuckets([...buckets, bucketWithId]);
         }
         setEditingBucket(null);
+    };
+
+    const handleStrategyChange = (newStrategy: 'snowball' | 'avalanche') => {
+        if (newStrategy === 'avalanche' && !PLAN_LIMITS[currentPlan].hasAvalanche) {
+            setPremiumFeature({ name: 'Estrategia Avalancha', limit: 0 });
+            setShowPremiumModal(true);
+        } else {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setStrategy(newStrategy);
+        }
     };
 
     return (
@@ -140,14 +171,25 @@ export default function PlannerScreen() {
                         <TouchableOpacity className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center" onPress={() => toggleGhostMode()}>
                             {isGhostMode ? <EyeOff color={colors.textPrimary} size={20} /> : <Eye color={colors.textPrimary} size={20} />}
                         </TouchableOpacity>
-                        {activeTab === 'buckets' && (
-                            <TouchableOpacity
-                                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setShowAddBucket(true); }}
-                                className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
-                            >
+                        <TouchableOpacity
+                            onPress={() => {
+                                const limit = PLAN_LIMITS[currentPlan].maxBuckets;
+                                if (buckets.length >= limit) {
+                                    setPremiumFeature({ name: 'Savings Buckets', limit });
+                                    setShowPremiumModal(true);
+                                } else {
+                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                    setShowAddBucket(true);
+                                }
+                            }}
+                            className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
+                        >
+                            {buckets.length >= PLAN_LIMITS[currentPlan].maxBuckets ? (
+                                <LockIcon color={colors.textPrimary} size={18} />
+                            ) : (
                                 <Plus color={colors.textPrimary} size={20} />
-                            </TouchableOpacity>
-                        )}
+                            )}
+                        </TouchableOpacity>
                     </LiquidGlass>
                 </View>
 
@@ -228,21 +270,27 @@ export default function PlannerScreen() {
                                     </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
-                                    onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStrategy('avalanche'); }}
+                                    onPress={() => handleStrategyChange('avalanche')}
                                     style={{
                                         backgroundColor: strategy === 'avalanche'
                                             ? (isDark ? '#FFFFFF' : '#000000')
                                             : (isDark ? '#09090B' : 'transparent'),
-                                        borderColor: isDark ? (strategy === 'avalanche' ? '#FFFFFF' : '#18181B') : '#E4E4E7'
+                                        borderColor: isDark ? (strategy === 'avalanche' ? '#FFFFFF' : '#18181B') : '#E4E4E7',
+                                        opacity: (!PLAN_LIMITS[currentPlan].hasAvalanche) ? 0.5 : 1
                                     }}
                                     className="flex-1 py-4 rounded-3xl border items-center justify-center gap-2"
                                 >
-                                    <Flame
-                                        size={18}
-                                        color={strategy === 'avalanche'
-                                            ? (isDark ? '#000000' : '#FFFFFF')
-                                            : (isDark ? '#52525B' : '#71717A')}
-                                    />
+                                    <View className="flex-row items-center gap-1">
+                                        <Flame
+                                            size={18}
+                                            color={strategy === 'avalanche'
+                                                ? (isDark ? '#000000' : '#FFFFFF')
+                                                : (isDark ? '#52525B' : '#71717A')}
+                                        />
+                                        {!PLAN_LIMITS[currentPlan].hasAvalanche && (
+                                            <LockIcon size={12} color={strategy === 'avalanche' ? (isDark ? '#000000' : '#FFFFFF') : (isDark ? '#52525B' : '#71717A')} />
+                                        )}
+                                    </View>
                                     <Text
                                         style={{
                                             color: strategy === 'avalanche'
@@ -321,76 +369,90 @@ export default function PlannerScreen() {
 
                             {/* Simulator Block */}
                             {selectedDebt && (
-                                <Card className="bg-emerald-500/10 border border-emerald-500/20 mt-8 rounded-[32px] overflow-hidden">
-                                    <CardContent className="p-8">
-                                        <View className="flex-row items-center gap-4 mb-8">
-                                            <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="w-12 h-12 rounded-full items-center justify-center border border-emerald-500/10">
-                                                <Target color="#10B981" size={24} />
-                                            </View>
-                                            <View>
-                                                <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest">SIMULANDO PARA</Text>
-                                                <Text className="text-emerald-500 text-xl font-black">{selectedDebt.name.toLowerCase()}</Text>
-                                            </View>
-                                        </View>
-
-                                        <View className="mb-8">
-                                            <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-4">PAGO EXTRA ÚNICO</Text>
-                                            <View style={{ backgroundColor: isDark ? 'rgba(0, 0, 0, 0.3)' : '#FFFFFF' }} className="flex-row items-center p-6 rounded-3xl border-2 border-emerald-500/20 shadow-sm">
-                                                <Text className="text-emerald-400 text-3xl font-black mr-3">$</Text>
-                                                <TextInput
-                                                    style={{ color: isDark ? '#FFFFFF' : '#059669' }}
-                                                    className="flex-1 text-4xl font-black"
-                                                    keyboardType="numeric"
-                                                    placeholder="0"
-                                                    placeholderTextColor={isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5'}
-                                                    value={extraPayment}
-                                                    onChangeText={setExtraPayment}
-                                                />
-                                                <View className="gap-1 opacity-40">
-                                                    <ChevronUp size={16} color={isDark ? '#F0FDF4' : '#059669'} />
-                                                    <ChevronDown size={16} color={isDark ? '#F0FDF4' : '#059669'} />
+                                <View style={{ position: 'relative' }}>
+                                    <Card className="bg-emerald-500/10 border border-emerald-500/20 mt-8 rounded-[32px] overflow-hidden">
+                                        <CardContent className="p-8">
+                                            {!PLAN_LIMITS[currentPlan].hasSimulator && (
+                                                <View style={StyleSheet.absoluteFill} className="z-50 items-center justify-center bg-background/80 rounded-[32px]">
+                                                    <TouchableOpacity
+                                                        style={{ backgroundColor: isDark ? '#10B981' : '#059669' }}
+                                                        className="px-8 py-4 rounded-full flex-row items-center gap-3 shadow-lg"
+                                                        onPress={() => setShowPremiumModal(true)}
+                                                    >
+                                                        <LockIcon color={isDark ? '#000000' : '#FFFFFF'} size={18} />
+                                                        <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black uppercase tracking-widest text-xs">Simulador Premium</Text>
+                                                    </TouchableOpacity>
                                                 </View>
-                                            </View>
-                                        </View>
-
-                                        <View className="gap-6 mb-10 pt-4 border-t border-emerald-500/10">
-                                            <View className="flex-row justify-between items-center">
-                                                <Text className="text-emerald-500/50 text-base font-medium">Liquidación actual</Text>
-                                                <Text className="text-emerald-500 text-base font-black">{currentStats.months} meses</Text>
-                                            </View>
-                                            <View className="flex-row justify-between items-center">
-                                                <Text className="text-emerald-400 text-lg font-black">Nueva liquidación</Text>
-                                                <Text className="text-emerald-400 text-lg font-black">{acceleratedStats.months} meses</Text>
-                                            </View>
-                                        </View>
-
-                                        <Text style={{ color: isDark ? 'rgba(52, 211, 153, 0.5)' : '#047857' }} className="text-center text-xs font-medium px-8 mb-10">
-                                            Los pagos extra acortan el plazo, pero tu pago mínimo mensual sigue igual.
-                                        </Text>
-
-                                        {monthsSaved > 0 && (
-                                            <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="p-6 rounded-[32px] flex-row items-center gap-5 border border-emerald-500/10 mb-8 shadow-2xl">
-                                                <View className="bg-emerald-500/20 p-3 rounded-2xl">
-                                                    <TrendingDown size={28} color="#10B981" />
+                                            )}
+                                            <View className="flex-row items-center gap-4 mb-8">
+                                                <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="w-12 h-12 rounded-full items-center justify-center border border-emerald-500/10">
+                                                    <Target color="#10B981" size={24} />
                                                 </View>
                                                 <View>
-                                                    <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-1">TIEMPO AHORRADO</Text>
-                                                    <Text className="text-emerald-500 text-2xl font-black tracking-tight">{monthsSaved} meses!</Text>
+                                                    <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest">SIMULANDO PARA</Text>
+                                                    <Text className="text-emerald-500 text-xl font-black">{selectedDebt.name.toLowerCase()}</Text>
                                                 </View>
                                             </View>
-                                        )}
 
-                                        <TouchableOpacity
-                                            style={{ backgroundColor: isDark ? '#10B981' : '#059669' }}
-                                            className="py-6 rounded-[32px] items-center"
-                                            onPress={() => {
-                                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                                            }}
-                                        >
-                                            <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black text-lg">Apply Extra Payment</Text>
-                                        </TouchableOpacity>
-                                    </CardContent>
-                                </Card>
+                                            <View className="mb-8">
+                                                <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-4">PAGO EXTRA ÚNICO</Text>
+                                                <View style={{ backgroundColor: isDark ? 'rgba(0, 0, 0, 0.3)' : '#FFFFFF' }} className="flex-row items-center p-6 rounded-3xl border-2 border-emerald-500/20 shadow-sm">
+                                                    <Text className="text-emerald-400 text-3xl font-black mr-3">$</Text>
+                                                    <TextInput
+                                                        style={{ color: isDark ? '#FFFFFF' : '#059669' }}
+                                                        className="flex-1 text-4xl font-black"
+                                                        keyboardType="numeric"
+                                                        placeholder="0"
+                                                        placeholderTextColor={isDark ? 'rgba(16, 185, 129, 0.2)' : '#D1FAE5'}
+                                                        value={extraPayment}
+                                                        onChangeText={setExtraPayment}
+                                                    />
+                                                    <View className="gap-1 opacity-40">
+                                                        <ChevronUp size={16} color={isDark ? '#F0FDF4' : '#059669'} />
+                                                        <ChevronDown size={16} color={isDark ? '#F0FDF4' : '#059669'} />
+                                                    </View>
+                                                </View>
+                                            </View>
+
+                                            <View className="gap-6 mb-10 pt-4 border-t border-emerald-500/10">
+                                                <View className="flex-row justify-between items-center">
+                                                    <Text className="text-emerald-500/50 text-base font-medium">Liquidación actual</Text>
+                                                    <Text className="text-emerald-500 text-base font-black">{currentStats.months} meses</Text>
+                                                </View>
+                                                <View className="flex-row justify-between items-center">
+                                                    <Text className="text-emerald-400 text-lg font-black">Nueva liquidación</Text>
+                                                    <Text className="text-emerald-400 text-lg font-black">{acceleratedStats.months} meses</Text>
+                                                </View>
+                                            </View>
+
+                                            <Text style={{ color: isDark ? 'rgba(52, 211, 153, 0.5)' : '#047857' }} className="text-center text-xs font-medium px-8 mb-10">
+                                                Los pagos extra acortan el plazo, pero tu pago mínimo mensual sigue igual.
+                                            </Text>
+
+                                            {monthsSaved > 0 && (
+                                                <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="p-6 rounded-[32px] flex-row items-center gap-5 border border-emerald-500/10 mb-8 shadow-2xl">
+                                                    <View className="bg-emerald-500/20 p-3 rounded-2xl">
+                                                        <TrendingDown size={28} color="#10B981" />
+                                                    </View>
+                                                    <View>
+                                                        <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-1">TIEMPO AHORRADO</Text>
+                                                        <Text className="text-emerald-500 text-2xl font-black tracking-tight">{monthsSaved} meses!</Text>
+                                                    </View>
+                                                </View>
+                                            )}
+
+                                            <TouchableOpacity
+                                                style={{ backgroundColor: isDark ? '#10B981' : '#059669' }}
+                                                className="py-6 rounded-[32px] items-center"
+                                                onPress={() => {
+                                                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                                                }}
+                                            >
+                                                <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black text-lg">Apply Extra Payment</Text>
+                                            </TouchableOpacity>
+                                        </CardContent>
+                                    </Card>
+                                </View>
                             )}
                         </View>
                     ) : (
@@ -408,8 +470,8 @@ export default function PlannerScreen() {
                                 </View>
                                 <View className="flex-row justify-between w-full mt-4 px-2">
                                     <View>
-                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Libre para Ahorrar</Text>
-                                        <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-xl font-black">{formatCurrency(freeToSpend)}</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Saldo Operativo</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-xl font-black">{formatCurrency(operatingBalance)}</Text>
                                     </View>
                                     <View className="items-end">
                                         <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Asignado</Text>
@@ -428,7 +490,7 @@ export default function PlannerScreen() {
                                             <View className={cn("w-3 h-3 rounded-full", bucket.color)} />
                                             <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="font-black text-lg">{bucket.name}</Text>
                                         </View>
-                                        <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="font-bold">{formatCurrency((freeToSpend * bucket.percentage) / 100)}/mes</Text>
+                                        <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="font-bold">{formatCurrency((totalIncome * bucket.percentage) / 100)}/mes</Text>
                                     </View>
                                     <View className="h-2.5 bg-surface-hover rounded-full overflow-hidden mb-2">
                                         <View style={{ width: `${bucket.percentage}%` }} className={cn("h-full", bucket.color)} />
@@ -454,42 +516,57 @@ export default function PlannerScreen() {
                                 </View>
 
                                 <View className="flex-row gap-2 mb-8">
-                                    {[3, 6, 12, 24].map(m => (
-                                        <TouchableOpacity
-                                            key={m}
-                                            onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setProjectionMonths(m); }}
-                                            style={{
-                                                backgroundColor: projectionMonths === m
-                                                    ? (isDark ? '#FFFFFF' : '#000000')
-                                                    : (isDark ? '#18181B' : '#F4F4F5')
-                                            }}
-                                            className="flex-1 py-3 rounded-2xl items-center"
-                                        >
-                                            <Text
-                                                style={{
-                                                    color: projectionMonths === m
-                                                        ? (isDark ? '#000000' : '#FFFFFF')
-                                                        : (isDark ? '#52525B' : '#71717A')
+                                    {[3, 6, 12, 24].map(m => {
+                                        const isLocked = m > PLAN_LIMITS[currentPlan].timelineMonths;
+                                        return (
+                                            <TouchableOpacity
+                                                key={m}
+                                                onPress={() => {
+                                                    if (isLocked) {
+                                                        setPremiumFeature({ name: 'Línea de Tiempo', limit: PLAN_LIMITS[currentPlan].timelineMonths });
+                                                        setShowPremiumModal(true);
+                                                    } else {
+                                                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                                        setProjectionMonths(m);
+                                                    }
                                                 }}
-                                                className="font-black text-xs"
+                                                style={{
+                                                    backgroundColor: projectionMonths === m
+                                                        ? (isDark ? '#FFFFFF' : '#000000')
+                                                        : (isDark ? '#18181B' : '#F4F4F5'),
+                                                    opacity: isLocked ? 0.3 : 1
+                                                }}
+                                                className="flex-1 py-3 rounded-2xl items-center"
                                             >
-                                                {m}M
-                                            </Text>
-                                        </TouchableOpacity>
-                                    ))}
+                                                <View className="flex-row items-center gap-1">
+                                                    <Text
+                                                        style={{
+                                                            color: projectionMonths === m
+                                                                ? (isDark ? '#000000' : '#FFFFFF')
+                                                                : (isDark ? '#52525B' : '#71717A')
+                                                        }}
+                                                        className="font-black text-xs"
+                                                    >
+                                                        {m}M
+                                                    </Text>
+                                                    {isLocked && <LockIcon size={8} color={isDark ? '#52525B' : '#71717A'} />}
+                                                </View>
+                                            </TouchableOpacity>
+                                        );
+                                    })}
                                 </View>
 
                                 <View className="space-y-4">
                                     {buckets.map(b => (
                                         <View key={b.id} className="flex-row justify-between items-center py-2 border-b border-border">
                                             <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="font-bold">{b.name}</Text>
-                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="font-black text-base">{formatCurrency(((freeToSpend * b.percentage) / 100) * projectionMonths)}</Text>
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="font-black text-base">{formatCurrency(((totalIncome * b.percentage) / 100) * projectionMonths)}</Text>
                                         </View>
                                     ))}
                                     <View className="flex-row justify-between items-center pt-4">
                                         <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-[10px] font-black uppercase tracking-widest">Total Proyectado</Text>
                                         <Text className="text-blue-500 font-black text-2xl">
-                                            {formatCurrency(((freeToSpend * totalAllocatedPercent) / 100) * projectionMonths)}
+                                            {formatCurrency(((totalIncome * totalAllocatedPercent) / 100) * projectionMonths)}
                                         </Text>
                                     </View>
                                 </View>
@@ -507,6 +584,13 @@ export default function PlannerScreen() {
                 }}
                 onSubmit={handleAddBucket}
                 initialData={editingBucket}
+            />
+
+            <PremiumFeatureModal
+                isOpen={showPremiumModal}
+                onClose={() => setShowPremiumModal(false)}
+                featureName={premiumFeature.name}
+                limitValue={premiumFeature.limit}
             />
         </KeyboardAvoidingView>
     );

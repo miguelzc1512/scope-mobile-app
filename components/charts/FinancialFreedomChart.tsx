@@ -1,19 +1,17 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import React, { useMemo, useState, useEffect } from 'react';
+import { View, Text, TouchableOpacity } from 'react-native';
 import { CartesianChart, Area, Line, useChartPressState } from 'victory-native';
-import { LinearGradient, vec, Circle, useFont } from '@shopify/react-native-skia';
-import { useDerivedValue } from 'react-native-reanimated';
-import { formatCurrency } from '../../utils/currency';
+import { LinearGradient, vec, Circle, useFont, Skia, Path } from '@shopify/react-native-skia';
+import { useAnimatedReaction, runOnJS, useDerivedValue, SharedValue } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
+import { Lock } from 'lucide-react-native';
 
-// Dummy type for now, replace with your actual Commitment type
-export interface Commitment {
-    id: string;
-    type?: 'subscription' | 'debt';
-    monthlyAmount: number;
-    startDate: string | Date;
-    totalMonths: number;
-}
+import { formatCurrency } from '../../utils/currency';
+import { Commitment } from '../../types';
+import { isCommitmentActiveInMonth } from '../../utils/financeUtils';
+import { useAppStore } from '../../store/appStore';
+import { PLAN_LIMITS } from '../../utils/planLimits';
+import { PremiumFeatureModal } from '../ui/PremiumFeatureModal';
 
 interface FinancialFreedomChartProps {
     commitments: Commitment[];
@@ -21,166 +19,193 @@ interface FinancialFreedomChartProps {
     months?: number;
 }
 
-export function FinancialFreedomChart({ commitments, monthlyIncome, months = 24 }: FinancialFreedomChartProps) {
+const ActiveIndicatorLine = ({ xPosition, top, bottom }: { xPosition: SharedValue<number>, top: number, bottom: number }) => {
+    const path = useDerivedValue(() => {
+        const p = Skia.Path.Make();
+        p.moveTo(xPosition.value, top);
+        p.lineTo(xPosition.value, bottom);
+        return p;
+    }, [xPosition, top, bottom]);
+
+    return <Path path={path} color="rgba(255, 255, 255, 0.15)" strokeWidth={1} style="stroke" />;
+};
+
+export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12 }: FinancialFreedomChartProps) {
     const font = useFont(require('../../assets/fonts/Roboto-Regular.ttf'), 10);
+    const { currentPlan } = useAppStore();
+
+    // Actualizado para omitir el rango de 3 meses
+    const [projectionMonths, setProjectionMonths] = useState(months === 3 ? 6 : months);
+    const [activeData, setActiveData] = useState({ name: '', Free: 0, Debts: 0, Subscriptions: 0 });
+    const [showPremiumModal, setShowPremiumModal] = useState(false);
+    const [premiumFeature, setPremiumFeature] = useState({ name: '', limit: 0 });
+
+    const { state, isActive } = useChartPressState({
+        x: "",
+        y: { Free: 0, Debts: 0, Subscriptions: 0 }
+    });
 
     const data = useMemo(() => {
-        const projectionMonths = months;
         const currentDate = new Date();
         const result = [];
-
         for (let i = 0; i < projectionMonths; i++) {
             const targetDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + i, 1);
-            const monthName = targetDate.toLocaleDateString('en-US', { month: 'short', year: '2-digit' }).replace(" ", " '");
-
+            const monthName = targetDate.toLocaleDateString('es-ES', { month: 'short', year: '2-digit' }).replace(" ", " '");
             let monthlyDebt = 0;
             let monthlySubs = 0;
 
             commitments.forEach(c => {
-                if (c.type === 'subscription') {
-                    monthlySubs += c.monthlyAmount;
-                } else {
-                    const start = new Date(c.startDate);
-                    const monthsSinceStart = (targetDate.getFullYear() - start.getFullYear()) * 12 + (targetDate.getMonth() - start.getMonth());
-
-                    if (monthsSinceStart >= 0 && monthsSinceStart < c.totalMonths) {
-                        monthlyDebt += c.monthlyAmount;
-                    }
+                if (isCommitmentActiveInMonth(c, targetDate.getMonth(), targetDate.getFullYear())) {
+                    if (c.type === 'subscription') monthlySubs += c.monthlyAmount;
+                    else monthlyDebt += c.monthlyAmount;
                 }
             });
 
             result.push({
-                name: i === 0 ? 'Now' : monthName,
+                name: i === 0 ? 'Hoy' : monthName,
                 Subscriptions: monthlySubs,
                 Debts: monthlyDebt,
                 Free: Math.max(0, monthlyIncome - monthlyDebt - monthlySubs)
             });
         }
         return result;
-    }, [commitments, monthlyIncome, months]);
+    }, [commitments, monthlyIncome, projectionMonths]);
 
-    const { state, isActive } = useChartPressState({ x: 0, y: { Free: 0, Debts: 0, Subscriptions: 0 } });
-
-    // Trigger haptic feedback when scrub position changes
-    useDerivedValue(() => {
-        if (isActive) {
-            // Ideally we'd only trigger on index change, but derived values run frequently
-            // A more complex implementation would throttle this or tie it to exact data points
+    useEffect(() => {
+        if (!isActive) {
+            setActiveData({ name: '', Free: 0, Debts: 0, Subscriptions: 0 });
         }
     }, [isActive]);
 
-    if (monthlyIncome === 0) return null;
+    useAnimatedReaction(
+        () => state.x.value.value,
+        (currentX, previousX) => {
+            if (currentX !== previousX && currentX !== '') {
+                runOnJS(Haptics.selectionAsync)();
+                runOnJS(setActiveData)({
+                    name: String(currentX),
+                    Free: Number(state.y.Free.value.value),
+                    Debts: Number(state.y.Debts.value.value),
+                    Subscriptions: Number(state.y.Subscriptions.value.value),
+                });
+            }
+        }
+    );
 
-    const chartWidth = Math.max(months * 40, 400); // 40px per month, minimum 400px
+    if (monthlyIncome === 0 || !font) return null;
+
+    const displayData = isActive && activeData.name !== '' ? activeData : data[0];
+    const totalGastos = displayData.Debts + displayData.Subscriptions;
 
     return (
-        <View className="w-full h-[300px] mt-4">
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-1">
-                <View style={{ width: chartWidth, height: '100%' }}>
-                    <CartesianChart
-                        data={data}
-                        xKey="name"
-                        yKeys={["Free", "Debts", "Subscriptions"]}
-                        domainPadding={{ left: 10, right: 10, top: 10, bottom: 10 }}
-                        axisOptions={{
-                            font,
-                            tickCount: 6,
-                            labelColor: "#a1a1aa",
-                            lineColor: "transparent",
-                        }}
-                    >
-                        {({ points, chartBounds }) => (
-                            <>
-                                {/* Free Line */}
-                                <Area
-                                    points={points.Free}
-                                    y0={chartBounds.bottom}
-                                    animate={{ type: "timing", duration: 500 }}
-                                >
-                                    <LinearGradient
-                                        start={vec(0, 0)}
-                                        end={vec(0, chartBounds.bottom)}
-                                        colors={["#10b98133", "transparent"]}
-                                    />
-                                </Area>
-                                <Line
-                                    points={points.Free}
-                                    color="#10b981"
-                                    strokeWidth={2}
-                                    animate={{ type: "timing", duration: 500 }}
-                                />
+        <View className="w-full mt-2 relative">
+            <View className="px-2 mb-4">
+                <Text className="text-zinc-500 dark:text-zinc-400 text-sm font-bold tracking-widest uppercase">Gasto Proyectado</Text>
+                <Text className="text-black dark:text-white text-4xl font-black mt-1">{formatCurrency(totalGastos)}</Text>
 
-                                {/* Debts Line */}
-                                <Area
-                                    points={points.Debts}
-                                    y0={chartBounds.bottom}
-                                    animate={{ type: "timing", duration: 500 }}
-                                >
-                                    <LinearGradient
-                                        start={vec(0, 0)}
-                                        end={vec(0, chartBounds.bottom)}
-                                        colors={["#f43f5e33", "transparent"]}
-                                    />
-                                </Area>
-                                <Line
-                                    points={points.Debts}
-                                    color="#f43f5e"
-                                    strokeWidth={2}
-                                    animate={{ type: "timing", duration: 500 }}
-                                />
+                {/* Leyenda Expandida */}
+                <View className="flex-row flex-wrap items-center gap-x-3 gap-y-1 mt-2">
+                    <Text className="text-zinc-500 font-bold text-xs">{displayData.name}</Text>
+                    <Text className="text-zinc-700 font-bold text-xs">•</Text>
 
-                                {/* Subscriptions Line */}
-                                <Area
-                                    points={points.Subscriptions}
-                                    y0={chartBounds.bottom}
-                                    animate={{ type: "timing", duration: 500 }}
-                                >
-                                    <LinearGradient
-                                        start={vec(0, 0)}
-                                        end={vec(0, chartBounds.bottom)}
-                                        colors={["#fef3c7", "transparent"]}
-                                    />
-                                </Area>
-                                <Line
-                                    points={points.Subscriptions}
-                                    color="#f59e0b"
-                                    strokeWidth={2}
-                                    animate={{ type: "timing", duration: 500 }}
-                                />
+                    <View className="flex-row items-center gap-1">
+                        <View className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <Text className="text-emerald-500 font-bold text-[10px]">Libre: {formatCurrency(displayData.Free)}</Text>
+                    </View>
 
-                                {isActive && (
-                                    <>
-                                        <Circle cx={state.x.position} cy={state.y.Free.position} r={6} color="#10b981" />
-                                        <Circle cx={state.x.position} cy={state.y.Debts.position} r={6} color="#f43f5e" />
-                                        <Circle cx={state.x.position} cy={state.y.Subscriptions.position} r={6} color="#f59e0b" />
-                                    </>
-                                )}
-                            </>
-                        )}
-                    </CartesianChart>
+                    <View className="flex-row items-center gap-1">
+                        <View className="w-2 h-2 rounded-full bg-rose-500" />
+                        <Text className="text-rose-500 font-bold text-[10px]">Gastos: {formatCurrency(displayData.Debts)}</Text>
+                    </View>
 
-                    {isActive ? (
-                        <View className="absolute top-0 right-4 p-2 bg-[#222222] rounded-lg border border-zinc-800 shadow-xl opacity-90">
-                            <Text className="text-white text-xs font-bold mb-1">{state.x.value.value}</Text>
-                            <View className="flex-row items-center gap-2 mb-0.5">
-                                <View className="w-2 h-2 rounded-full bg-emerald-500" />
-                                <Text className="text-emerald-400 text-[10px] w-20">Libre</Text>
-                                <Text className="text-emerald-400 font-bold text-xs">{state.y.Free.value.value}</Text>
-                            </View>
-                            <View className="flex-row items-center gap-2 mb-0.5">
-                                <View className="w-2 h-2 rounded-full bg-rose-500" />
-                                <Text className="text-rose-400 text-[10px] w-20">Deudas</Text>
-                                <Text className="text-rose-400 font-bold text-xs">{state.y.Debts.value.value}</Text>
-                            </View>
-                            <View className="flex-row items-center gap-2">
-                                <View className="w-2 h-2 rounded-full bg-amber-500" />
-                                <Text className="text-amber-400 text-[10px] w-20">Suscripciones</Text>
-                                <Text className="text-amber-400 font-bold text-xs">{state.y.Subscriptions.value.value}</Text>
-                            </View>
-                        </View>
-                    ) : null}
+                    <View className="flex-row items-center gap-1">
+                        <View className="w-2 h-2 rounded-full bg-amber-500" />
+                        <Text className="text-amber-500 font-bold text-[10px]">Subs: {formatCurrency(displayData.Subscriptions)}</Text>
+                    </View>
                 </View>
-            </ScrollView>
+            </View>
+
+            <View className="w-full h-[220px]">
+                <CartesianChart
+                    data={data}
+                    xKey="name"
+                    yKeys={["Free", "Debts", "Subscriptions"]}
+                    domainPadding={{ left: 10, right: 10, top: 20, bottom: 10 }}
+                    gestureLongPressDelay={0}
+                    chartPressState={state}
+                    axisOptions={{
+                        font,
+                        tickCount: 5,
+                        labelColor: "#a1a1aa",
+                        lineColor: "transparent",
+                    }}
+                >
+                    {({ points, chartBounds }) => (
+                        <>
+                            <Area points={points.Free} y0={chartBounds.bottom} curveType="monotoneX">
+                                <LinearGradient start={vec(0, 0)} end={vec(0, chartBounds.bottom)} colors={["#10b98133", "transparent"]} />
+                            </Area>
+                            <Line points={points.Free} color="#10b981" strokeWidth={3} curveType="monotoneX" />
+
+                            <Area points={points.Debts} y0={chartBounds.bottom} curveType="monotoneX">
+                                <LinearGradient start={vec(0, 0)} end={vec(0, chartBounds.bottom)} colors={["#f43f5e33", "transparent"]} />
+                            </Area>
+                            <Line points={points.Debts} color="#f43f5e" strokeWidth={3} curveType="monotoneX" />
+
+                            <Area points={points.Subscriptions} y0={chartBounds.bottom} curveType="monotoneX">
+                                <LinearGradient start={vec(0, 0)} end={vec(0, chartBounds.bottom)} colors={["#f59e0b33", "transparent"]} />
+                            </Area>
+                            <Line points={points.Subscriptions} color="#f59e0b" strokeWidth={3} curveType="monotoneX" />
+
+                            {isActive && (
+                                <>
+                                    <ActiveIndicatorLine xPosition={state.x.position} top={chartBounds.top} bottom={chartBounds.bottom} />
+                                    <Circle cx={state.x.position} cy={state.y.Free.position} r={5} color="#10b981" />
+                                    <Circle cx={state.x.position} cy={state.y.Debts.position} r={5} color="#f43f5e" />
+                                    <Circle cx={state.x.position} cy={state.y.Subscriptions.position} r={5} color="#f59e0b" />
+                                    <Circle cx={state.x.position} cy={state.y.Free.position} r={2} color="white" />
+                                </>
+                            )}
+                        </>
+                    )}
+                </CartesianChart>
+            </View>
+
+            {/* Selector de meses (6, 12, 24) */}
+            <View className="flex-row items-center justify-center mx-2 mt-6 mb-2">
+                {[6, 12, 24].map(m => {
+                    const isLocked = m > PLAN_LIMITS[currentPlan].timelineMonths;
+                    const isSelected = projectionMonths === m;
+                    return (
+                        <TouchableOpacity
+                            key={m}
+                            onPress={() => {
+                                if (isLocked) {
+                                    setPremiumFeature({ name: 'Línea de Tiempo', limit: PLAN_LIMITS[currentPlan].timelineMonths });
+                                    setShowPremiumModal(true);
+                                } else {
+                                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                    setProjectionMonths(m);
+                                }
+                            }}
+                            className={`flex-1 max-w-[80px] mx-1 py-1.5 rounded-full items-center justify-center flex-row ${isSelected ? 'bg-zinc-800' : 'bg-transparent'}`}
+                            activeOpacity={0.7}
+                        >
+                            <Text className={`font-bold text-xs ${isSelected ? 'text-white' : 'text-zinc-500'}`}>
+                                {m}M
+                            </Text>
+                            {isLocked && <Lock size={10} color="#71717A" className="ml-1" />}
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+
+            <PremiumFeatureModal
+                isOpen={showPremiumModal}
+                onClose={() => setShowPremiumModal(false)}
+                featureName={premiumFeature.name}
+                limitValue={premiumFeature.limit}
+            />
         </View>
     );
 }

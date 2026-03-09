@@ -9,8 +9,10 @@ import {
     Info as InfoIcon,
     ChevronLeft as ChevronLeftIcon,
     ChevronRight as ChevronRightIcon,
-    Plus as PlusIcon
+    Plus as PlusIcon,
+    Lock as LockIcon
 } from 'lucide-react-native';
+import { PLAN_LIMITS } from '../../utils/planLimits';
 
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
@@ -45,7 +47,7 @@ export function CardDetailModal({
     onAddSubscription
 }: CardDetailModalProps) {
     const { colors, isDark } = useTheme();
-    const { isGhostMode } = useAppStore();
+    const { isGhostMode, currentPlan } = useAppStore();
     const [selectedDate, setSelectedDate] = React.useState(new Date());
 
     // State for nested commitment detail
@@ -194,7 +196,11 @@ export function CardDetailModal({
                         className="flex-1 flex-row items-center justify-center h-14 rounded-2xl border gap-2"
                         onPress={() => onAddCommitment?.(card.id)}
                     >
-                        <PlusIcon size={16} color="#3B82F6" />
+                        {commitments.filter(c => c.type === 'debt').length >= PLAN_LIMITS[currentPlan].maxDeudas ? (
+                            <LockIcon size={16} color={colors.textMuted} />
+                        ) : (
+                            <PlusIcon size={16} color="#3B82F6" />
+                        )}
                         <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-widest">Gasto</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
@@ -202,7 +208,11 @@ export function CardDetailModal({
                         className="flex-1 flex-row items-center justify-center h-14 rounded-2xl border gap-2"
                         onPress={() => onAddSubscription?.(card.id)}
                     >
-                        <PlusIcon size={16} color="#10B981" />
+                        {commitments.filter(c => c.type === 'subscription').length >= PLAN_LIMITS[currentPlan].maxSuscripciones ? (
+                            <LockIcon size={16} color={colors.textMuted} />
+                        ) : (
+                            <PlusIcon size={16} color="#10B981" />
+                        )}
                         <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-widest">Suscripción</Text>
                     </TouchableOpacity>
                 </View>

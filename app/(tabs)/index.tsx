@@ -14,7 +14,9 @@ import { CommitmentDetailModal } from '../../components/commitments/CommitmentDe
 import { AddCardModal } from '../../components/cards/AddCardModal';
 import { SimulatorModal } from '../../components/simulator/SimulatorModal';
 import { UserSettingsModal } from '../../components/settings/UserSettingsModal';
-import { Settings, User, Eye, EyeOff, CreditCard as CreditCardIcon, Repeat, Archive, Wallet, ChevronDown, ChevronUp, Plus, Activity } from 'lucide-react-native';
+import { PLAN_LIMITS } from '../../utils/planLimits';
+import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
+import { Settings, User, Eye, EyeOff, CreditCard as CreditCardIcon, Repeat, Archive, Wallet, ChevronDown, ChevronUp, Plus, Activity, Lock } from 'lucide-react-native';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
 import { CreditCard, Commitment } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
@@ -22,13 +24,14 @@ import { formatCurrency } from '../../utils/currency';
 import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import * as Haptics from 'expo-haptics';
+import { calculateFinancialTotals, isCommitmentActiveInMonth } from '../../utils/financeUtils';
 
 
 
 export default function DashboardScreen() {
-    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, buckets, addCommitment, updateCommitment, deleteCommitment, setUser, user } = useAppStore();
+    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, buckets, addCommitment, updateCommitment, deleteCommitment, setUser, user, currentPlan } = useAppStore();
     const { colors, isDark } = useTheme();
-    const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]);
+    // const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]); // Removed in favor of central totals
 
     const [showAddModal, setShowAddModal] = useState(false);
     const [showAddSubscription, setShowAddSubscription] = useState(false);
@@ -39,19 +42,26 @@ export default function DashboardScreen() {
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [editingCommitment, setEditingCommitment] = useState<Commitment | null>(null);
+    const [showPremiumModal, setShowPremiumModal] = useState(false);
+    const [premiumFeature, setPremiumFeature] = useState<{ name: string, limit: number }>({ name: '', limit: 0 });
 
-    const debtTotal = commitments.reduce((acc, c) => acc + (c.active && c.type === 'debt' && c.source !== 'hub' ? c.monthlyAmount : 0), 0);
-    const subTotal = commitments.reduce((acc, c) => acc + (c.active && c.type === 'subscription' ? c.monthlyAmount : 0), 0);
+    const now = new Date();
+    const totals = useMemo(() =>
+        calculateFinancialTotals(commitments, incomes, buckets, now.getMonth(), now.getFullYear()),
+        [commitments, incomes, buckets]
+    );
 
-    // Real calculation for Buckets (Savings) based on income percentage
-    const bucketsTotal = buckets.reduce((acc, b) => acc + (totalIncome * (b.percentage / 100)), 0);
-
-    // Shared or 'hub' commitments
-    const hubTotal = commitments.reduce((acc, c) => acc + (c.active && c.source === 'hub' ? c.monthlyAmount : 0), 0);
+    const {
+        totalIncome,
+        debtTotal,
+        subTotal,
+        hubTotal,
+        bucketsTotal,
+        freeToSpend,
+        percentage
+    } = totals;
 
     const dummyCommitted = debtTotal + subTotal + bucketsTotal + hubTotal;
-    const freeToSpend = totalIncome - dummyCommitted;
-    const percentage = totalIncome > 0 ? (dummyCommitted / totalIncome) * 100 : 0;
 
     const currentMonthYear = format(new Date(), "MMMM yyyy", { locale: es });
     const insets = useSafeAreaInsets();
@@ -140,12 +150,18 @@ export default function DashboardScreen() {
 
                         <TouchableOpacity
                             className="bg-surface-hover px-4 py-2 rounded-full mt-4 flex-row items-center gap-2 border"
-                            style={{ borderColor: isDark ? '#FFFFFF' : '#000000' }}
+                            style={{ borderColor: isDark ? '#FFFFFF' : '#000000', opacity: !PLAN_LIMITS[currentPlan].hasSimulator ? 0.6 : 1 }}
                             onPress={() => {
-                                Haptics.selectionAsync();
-                                setShowSimulator(true);
+                                if (!PLAN_LIMITS[currentPlan].hasSimulator) {
+                                    setPremiumFeature({ name: 'Simulador Premium', limit: 0 });
+                                    setShowPremiumModal(true);
+                                } else {
+                                    Haptics.selectionAsync();
+                                    setShowSimulator(true);
+                                }
                             }}
                         >
+                            {!PLAN_LIMITS[currentPlan].hasSimulator && <Lock size={12} color={isDark ? '#FFFFFF' : '#000000'} />}
                             <Activity size={14} color={isDark ? '#FFFFFF' : '#000000'} />
                             <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-widest">Simulador</Text>
                         </TouchableOpacity>
@@ -225,12 +241,22 @@ export default function DashboardScreen() {
                             variant="secondary"
                             className="flex-1 bg-surface border border-border rounded-xl py-4"
                             onPress={() => {
-                                Haptics.selectionAsync();
-                                setShowAddModal(true);
+                                const limit = PLAN_LIMITS[currentPlan].maxDeudas;
+                                if (commitments.filter(c => c.type === 'debt').length >= limit) {
+                                    setPremiumFeature({ name: 'Deudas Activas', limit });
+                                    setShowPremiumModal(true);
+                                } else {
+                                    Haptics.selectionAsync();
+                                    setShowAddModal(true);
+                                }
                             }}
                         >
                             <View className="flex-row items-center justify-center gap-2">
-                                <Plus size={16} color={colors.textPrimary} />
+                                {commitments.filter(c => c.type === 'debt').length >= PLAN_LIMITS[currentPlan].maxDeudas ? (
+                                    <Lock size={16} color={colors.textMuted} />
+                                ) : (
+                                    <Plus size={16} color={colors.textPrimary} />
+                                )}
                                 <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-wider">Compromiso</Text>
                             </View>
                         </Button>
@@ -238,12 +264,22 @@ export default function DashboardScreen() {
                             variant="secondary"
                             className="flex-1 bg-surface border border-border rounded-xl py-4"
                             onPress={() => {
-                                Haptics.selectionAsync();
-                                setShowAddSubscription(true);
+                                const limit = PLAN_LIMITS[currentPlan].maxSuscripciones;
+                                if (commitments.filter(c => c.type === 'subscription').length >= limit) {
+                                    setPremiumFeature({ name: 'Suscripciones', limit });
+                                    setShowPremiumModal(true);
+                                } else {
+                                    Haptics.selectionAsync();
+                                    setShowAddSubscription(true);
+                                }
                             }}
                         >
                             <View className="flex-row items-center justify-center gap-2">
-                                <Plus size={16} color={colors.textPrimary} />
+                                {commitments.filter(c => c.type === 'subscription').length >= PLAN_LIMITS[currentPlan].maxSuscripciones ? (
+                                    <Lock size={16} color={colors.textMuted} />
+                                ) : (
+                                    <Plus size={16} color={colors.textPrimary} />
+                                )}
                                 <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-wider">Suscripción</Text>
                             </View>
                         </Button>
@@ -253,9 +289,9 @@ export default function DashboardScreen() {
                 {/* Dividir la lista en dos secciones */}
                 <View className="mb-8">
                     <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-4 px-2 tracking-tight">Compromisos Activos</Text>
-                    {commitments.filter((c) => c.active && c.type !== 'subscription').length > 0 ? (
+                    {commitments.filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type !== 'subscription').length > 0 ? (
                         commitments
-                            .filter((c) => c.active && c.type !== 'subscription')
+                            .filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type !== 'subscription')
                             .map(commit => (
                                 <CommitmentItem
                                     key={commit.id}
@@ -271,9 +307,9 @@ export default function DashboardScreen() {
 
                 <View className="mb-12">
                     <Text style={{ color: colors.textPrimary }} className="text-xl font-bold mb-4 px-2 tracking-tight">Suscripciones</Text>
-                    {commitments.filter((c) => c.active && c.type === 'subscription').length > 0 ? (
+                    {commitments.filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type === 'subscription').length > 0 ? (
                         commitments
-                            .filter((c) => c.active && c.type === 'subscription')
+                            .filter((c) => isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()) && c.type === 'subscription')
                             .map(commit => (
                                 <CommitmentItem
                                     key={commit.id}
@@ -340,6 +376,13 @@ export default function DashboardScreen() {
             <UserSettingsModal
                 isOpen={showSettings}
                 onClose={() => setShowSettings(false)}
+            />
+
+            <PremiumFeatureModal
+                isOpen={showPremiumModal}
+                onClose={() => setShowPremiumModal(false)}
+                featureName={premiumFeature.name}
+                limitValue={premiumFeature.limit}
             />
         </View >
     );

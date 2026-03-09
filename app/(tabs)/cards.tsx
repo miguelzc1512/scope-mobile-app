@@ -7,20 +7,24 @@ import { AddCardModal } from '../../components/cards/AddCardModal';
 import { CardDetailModal } from '../../components/cards/CardDetailModal';
 import { AddCommitmentModal } from '../../components/commitments/AddCommitmentModal';
 import { AddSubscriptionModal } from '../../components/commitments/AddSubscriptionModal';
-import { Plus, Eye, EyeOff } from 'lucide-react-native';
+import { Plus, Eye, EyeOff, Lock } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
 import type { CreditCard, Commitment } from '../../types';
+import { PLAN_LIMITS } from '../../utils/planLimits';
+import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 
 export default function CardsScreen() {
-    const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment } = useAppStore();
+    const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment, currentPlan } = useAppStore();
     const { colors, isDark } = useTheme();
 
     const [showAddModal, setShowAddModal] = useState(false);
     const [selectedCard, setSelectedCard] = useState<CreditCard | null>(null);
     const [editingCard, setEditingCard] = useState<CreditCard | null>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
+    const [showPremiumModal, setShowPremiumModal] = useState(false);
+    const [premiumFeature, setPremiumFeature] = useState<{ name: string, limit: number }>({ name: '', limit: 0 });
 
     // States for commitment editing
     const [editingCommitment, setEditingCommitment] = useState<Commitment | null>(null);
@@ -40,6 +44,38 @@ export default function CardsScreen() {
             addCard({ ...newCard, userId: user.uid } as CreditCard);
         }
         setEditingCard(null);
+    };
+
+    const triggerAddCard = () => {
+        const limit = PLAN_LIMITS[currentPlan].maxTarjetas;
+        if (cards.length >= limit) {
+            setPremiumFeature({ name: 'Tarjetas de Crédito', limit });
+            setShowPremiumModal(true);
+        } else {
+            setShowAddModal(true);
+        }
+    };
+
+    const triggerAddCommitment = () => {
+        const limit = PLAN_LIMITS[currentPlan].maxDeudas;
+        const currentCount = commitments.filter(c => c.type === 'debt').length;
+        if (currentCount >= limit) {
+            setPremiumFeature({ name: 'Deudas y Compromisos', limit });
+            setShowPremiumModal(true);
+        } else {
+            setShowAddCommitment(true);
+        }
+    };
+
+    const triggerAddSubscription = () => {
+        const limit = PLAN_LIMITS[currentPlan].maxSuscripciones;
+        const currentCount = commitments.filter(c => c.type === 'subscription').length;
+        if (currentCount >= limit) {
+            setPremiumFeature({ name: 'Suscripciones', limit });
+            setShowPremiumModal(true);
+        } else {
+            setShowAddSubscription(true);
+        }
     };
 
     const handleEditCard = () => {
@@ -105,9 +141,13 @@ export default function CardsScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
-                        onPress={() => setShowAddModal(true)}
+                        onPress={triggerAddCard}
                     >
-                        <Plus color={colors.textPrimary} size={20} />
+                        {cards.length >= PLAN_LIMITS[currentPlan].maxTarjetas ? (
+                            <Lock color={colors.textPrimary} size={18} />
+                        ) : (
+                            <Plus color={colors.textPrimary} size={20} />
+                        )}
                     </TouchableOpacity>
                 </LiquidGlass>
             </View>
@@ -155,7 +195,7 @@ export default function CardsScreen() {
                 ListEmptyComponent={() => (
                     <View className="flex-1 justify-center items-center mt-20 px-8">
                         <Text className="text-gray-500 text-center mb-6">Aún no tienes tarjetas registradas.</Text>
-                        <TouchableOpacity onPress={() => setShowAddModal(true)} className="bg-white px-8 py-4 rounded-full">
+                        <TouchableOpacity onPress={triggerAddCard} className="bg-white px-8 py-4 rounded-full">
                             <Text className="text-black font-bold uppercase tracking-widest text-xs">Añadir Tarjeta</Text>
                         </TouchableOpacity>
                     </View>
@@ -180,15 +220,29 @@ export default function CardsScreen() {
                 onAddCommitment={(cardId) => {
                     setShowDetailModal(false);
                     setTimeout(() => {
-                        setEditingCommitment({ cardId } as any);
-                        setShowAddCommitment(true);
+                        const limit = PLAN_LIMITS[currentPlan].maxDeudas;
+                        const currentCount = commitments.filter(c => c.type === 'debt').length;
+                        if (currentCount >= limit) {
+                            setPremiumFeature({ name: 'Deudas y Compromisos', limit });
+                            setShowPremiumModal(true);
+                        } else {
+                            setEditingCommitment({ cardId } as any);
+                            setShowAddCommitment(true);
+                        }
                     }, 350);
                 }}
                 onAddSubscription={(cardId) => {
                     setShowDetailModal(false);
                     setTimeout(() => {
-                        setEditingCommitment({ cardId } as any);
-                        setShowAddSubscription(true);
+                        const limit = PLAN_LIMITS[currentPlan].maxSuscripciones;
+                        const currentCount = commitments.filter(c => c.type === 'subscription').length;
+                        if (currentCount >= limit) {
+                            setPremiumFeature({ name: 'Suscripciones', limit });
+                            setShowPremiumModal(true);
+                        } else {
+                            setEditingCommitment({ cardId } as any);
+                            setShowAddSubscription(true);
+                        }
                     }, 350);
                 }}
             />
@@ -207,6 +261,13 @@ export default function CardsScreen() {
                 onSubmit={handleSaveCommitment}
                 cards={cards}
                 initialData={editingCommitment}
+            />
+
+            <PremiumFeatureModal
+                isOpen={showPremiumModal}
+                onClose={() => setShowPremiumModal(false)}
+                featureName={premiumFeature.name}
+                limitValue={premiumFeature.limit}
             />
         </View>
     );

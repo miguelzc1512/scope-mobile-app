@@ -10,7 +10,7 @@ import { CommitmentItem } from '../../components/commitments/CommitmentItem';
 import { CommitmentDetailModal } from '../../components/commitments/CommitmentDetailModal';
 import { SettleUpModal } from '../../components/hub/SettleUpModal';
 import { ReceivableModal } from '../../components/hub/ReceivableModal';
-import { Plus, Users, ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Search } from 'lucide-react-native';
+import { Plus, Users, ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Search, Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
@@ -20,12 +20,14 @@ import { AllGroupsModal } from '../../components/hub/AllGroupsModal';
 import { AddActionModal } from '../../components/hub/AddActionModal';
 import { SelectGroupModal } from '../../components/hub/SelectGroupModal';
 import { AddExpenseModal } from '../../components/hub/AddExpenseModal';
+import { PLAN_LIMITS } from '../../utils/planLimits';
+import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 
 // Mocks removed
 
 export default function HubScreen() {
     const router = useRouter();
-    const { isGhostMode, toggleGhostMode, groups, commitments } = useAppStore();
+    const { isGhostMode, toggleGhostMode, groups, commitments, currentPlan } = useAppStore();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     // Calulated balances from real commitments (source === 'hub')
@@ -47,6 +49,7 @@ export default function HubScreen() {
     const [selectedGroupForExpense, setSelectedGroupForExpense] = useState<any>(null);
     const [selectedCommitment, setSelectedCommitment] = useState<any>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
+    const [showPremiumModal, setShowPremiumModal] = useState(false);
 
     const handleItemClick = (item: any) => {
         setSelectedCommitment(item);
@@ -58,6 +61,15 @@ export default function HubScreen() {
             router.push(`/groups/${groups[0].id}`);
         } else {
             setShowSettleModal(true);
+        }
+    };
+
+    const handleCreateGroupPress = () => {
+        const limit = PLAN_LIMITS[currentPlan].maxGroups;
+        if (groups.length >= limit) {
+            setShowPremiumModal(true);
+        } else {
+            setShowCreateModal(true);
         }
     };
 
@@ -121,10 +133,14 @@ export default function HubScreen() {
                         >
                             <TouchableOpacity
                                 className="items-center mr-6"
-                                onPress={() => setShowCreateModal(true)}
+                                onPress={handleCreateGroupPress}
                             >
                                 <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="w-16 h-16 rounded-full border-2 border-dashed items-center justify-center mb-2">
-                                    <Plus color={colors.textMuted} size={24} />
+                                    {groups.length >= PLAN_LIMITS[currentPlan].maxGroups ? (
+                                        <Lock color={colors.textMuted} size={24} />
+                                    ) : (
+                                        <Plus color={colors.textMuted} size={24} />
+                                    )}
                                 </View>
                                 <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold">NUEVO</Text>
                             </TouchableOpacity>
@@ -266,22 +282,11 @@ export default function HubScreen() {
                 onClose={() => setShowAddAction(false)}
                 onAddGroup={() => {
                     setShowAddAction(false);
-                    setTimeout(() => setShowCreateModal(true), 500);
+                    setTimeout(handleCreateGroupPress, 500);
                 }}
                 onAddExpense={() => {
                     setShowAddAction(false);
                     setTimeout(() => setShowSelectGroup(true), 500);
-                }}
-            />
-
-            <SelectGroupModal
-                isOpen={showSelectGroup}
-                onClose={() => setShowSelectGroup(false)}
-                groups={groups}
-                onSelect={(group) => {
-                    setSelectedGroupForExpense(group);
-                    setShowSelectGroup(false);
-                    setTimeout(() => setShowAddExpense(true), 500);
                 }}
             />
 
@@ -293,11 +298,18 @@ export default function HubScreen() {
                 }}
                 groupName={selectedGroupForExpense?.name || ''}
                 members={[]} // Assuming members would be fetched based on group ID
-                onSave={(data) => {
+                onSave={(data: any) => {
                     console.log('Expense saved for hub:', data);
                     setShowAddExpense(false);
                     setSelectedGroupForExpense(null);
                 }}
+            />
+
+            <PremiumFeatureModal
+                isOpen={showPremiumModal}
+                onClose={() => setShowPremiumModal(false)}
+                featureName="Grupos Compartidos"
+                limitValue={PLAN_LIMITS[currentPlan].maxGroups}
             />
         </View>
     );

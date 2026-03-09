@@ -83,7 +83,7 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ incomes: state.incomes.filter(i => i.id !== id) }));
         get().deleteFromFirestore('incomes', id);
       },
-      currentPlan: 'Pro', // Default based on mockup
+      currentPlan: 'Gratis', // Restricted by default
       setCurrentPlan: (plan) => set({ currentPlan: plan }),
       commitments: INITIAL_COMMITMENTS,
       addCommitment: (commitment) => {

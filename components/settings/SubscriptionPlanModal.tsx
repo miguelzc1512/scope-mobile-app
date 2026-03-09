@@ -26,7 +26,7 @@ const PLANS = [
             { label: 'Buckets', free: '1', premium: '5' },
             { label: 'Calendario', free: '1m', premium: '12m' },
             { label: 'Estrategia', free: 'Nieve', premium: 'Ambas' },
-            { label: 'Proyección', free: '3m', premium: '12m' },
+            { label: 'Proyección', free: '6m', premium: '12m' },
             { label: 'Simulador', free: '❌', premium: '✅' }
         ]
     },
@@ -43,7 +43,7 @@ const PLANS = [
             { label: 'Tarjetas', free: '1', premium: '∞' },
             { label: 'Buckets', free: '1', premium: '∞' },
             { label: 'Calendario', free: '1m', premium: '∞' },
-            { label: 'Proyección', free: '3m', premium: '24m' },
+            { label: 'Proyección', free: '6m', premium: '24m' },
             { label: 'Soporte', free: '❌', premium: '24/7' }
         ]
     }
