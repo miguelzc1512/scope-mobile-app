@@ -383,6 +383,14 @@ export default function PlannerScreen() {
 
                             {/* Debt List */}
                             <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-widest mb-4 ml-2">Orden de Pago Recomendado</Text>
+
+                            <View className="mb-6 p-4 rounded-3xl bg-amber-500/10 border border-amber-500/20 flex-row items-center gap-3 mx-1">
+                                <Info size={16} color="#f59e0b" />
+                                <Text className="text-amber-500 text-[10px] font-bold flex-1">
+                                    Este sería el pago que harías en caso de pagar el mínimo de la tarjeta de crédito.
+                                </Text>
+                            </View>
+
                             {sortedDebts.map((debt, i) => {
                                 const payoff = calculatePayoff(debt, 0);
                                 const extraNum = parseFloat(extraPayment) || 0;
