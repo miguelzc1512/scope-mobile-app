@@ -570,6 +570,12 @@ export default function PlannerScreen() {
                             {/* Buckets Distribution */}
                             <View className="mb-10 items-center pt-4">
                                 <View className="h-6 w-full bg-surface rounded-full overflow-hidden flex-row border border-border">
+                                    {/* Fixed Costs Section */}
+                                    <View
+                                        style={{ width: `${Math.min(100, (totals.fixedCosts / totals.totalIncome) * 100)}%` }}
+                                        className="h-full bg-zinc-500/30"
+                                    />
+                                    {/* Buckets Sections */}
                                     {buckets.map(b => (
                                         <View
                                             key={b.id}
@@ -580,8 +586,8 @@ export default function PlannerScreen() {
                                 </View>
                                 <View className="flex-row justify-between w-full mt-4 px-2">
                                     <View>
-                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Saldo Operativo</Text>
-                                        <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-xl font-black">{formatCurrency(operatingBalance)}</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Gastos Fijos</Text>
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-xl font-black">{formatCurrency(totals.fixedCosts)}</Text>
                                     </View>
                                     <View className="items-end">
                                         <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">{freeToSpend < 0 ? 'Déficit' : 'Libre'}</Text>
@@ -589,6 +595,12 @@ export default function PlannerScreen() {
                                             {formatCurrency(freeToSpend)}
                                         </Text>
                                     </View>
+                                </View>
+                                <View className="flex-row items-center gap-2 mt-2 px-2 self-start">
+                                    <View className="w-2 h-2 rounded-full bg-zinc-500/30" />
+                                    <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[9px] font-bold uppercase">Gastos Fijos</Text>
+                                    <View className="w-2 h-2 rounded-full bg-emerald-500" />
+                                    <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[9px] font-bold uppercase">Buckets</Text>
                                 </View>
                                 {freeToSpend < 0 && (
                                     <View className="mt-6 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex-row items-center gap-3 w-full">

@@ -119,7 +119,7 @@ export function AddBucketModal({ isOpen, onClose, onSubmit, initialData }: AddBu
                                 <Percent size={18} color={colors.textMuted} />
                             </View>
                             <Text style={{ color: colors.textMuted }} className="text-[10px] mt-2 ml-1 italic font-medium">
-                                Se calcula sobre tu ingreso libre mensual.
+                                Se calcula sobre tu ingreso total mensual.
                             </Text>
                         </View>
 
