@@ -386,7 +386,7 @@ export default function PlannerScreen() {
 
                             <View className="mb-6 p-4 rounded-3xl bg-amber-500/10 border border-amber-500/20 flex-row items-center gap-3 mx-1">
                                 <Info size={16} color="#f59e0b" />
-                                <Text className="text-amber-500 text-[10px] font-bold flex-1">
+                                <Text className="text-orange-500 text-[10px] font-bold flex-1">
                                     Este sería el pago que harías en caso de pagar el mínimo de la tarjeta de crédito.
                                 </Text>
                             </View>
@@ -501,7 +501,7 @@ export default function PlannerScreen() {
                                                 <View>
                                                     <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-2">ABONO EXTRA ÚNICO</Text>
                                                     <Text className="text-emerald-500 text-xl font-black">
-                                                        {sortedDebts.length > 0 ? sortedDebts[0].name : 'Cero Deudas'}
+                                                        {selectedDebt?.name || 'Cero Deudas'}
                                                     </Text>
                                                 </View>
                                             </View>
