@@ -111,7 +111,10 @@ export const useAppStore = create<AppState>()(
         get().deleteFromFirestore('commitments', id);
       },
       buckets: INITIAL_BUCKETS,
-      setBuckets: (buckets) => set({ buckets }),
+      setBuckets: (buckets) => {
+        set({ buckets });
+        get().persistBucket();
+      },
       updateBucket: (id, bucketData) => {
         set((state) => ({
           buckets: state.buckets.map((b) => {

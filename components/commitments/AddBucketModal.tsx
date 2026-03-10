@@ -11,6 +11,7 @@ interface AddBucketModalProps {
     isOpen: boolean;
     onClose: () => void;
     onSubmit: (bucket: { id?: string; name: string; percentage: number; color: string }) => void;
+    onDelete?: (id: string) => void;
     initialData?: { id: string; name: string; percentage: number; color: string } | null;
 }
 
@@ -24,7 +25,7 @@ const COLORS = [
     { name: 'fuchsia', class: 'bg-fuchsia-500' },
 ];
 
-export function AddBucketModal({ isOpen, onClose, onSubmit, initialData }: AddBucketModalProps) {
+export function AddBucketModal({ isOpen, onClose, onSubmit, onDelete, initialData }: AddBucketModalProps) {
     const { colors, isDark } = useTheme();
     const [name, setName] = useState('');
     const [percentage, setPercentage] = useState('');
@@ -94,7 +95,7 @@ export function AddBucketModal({ isOpen, onClose, onSubmit, initialData }: AddBu
                                     borderWidth: 1,
                                     borderRadius: 12,
                                     paddingHorizontal: 16,
-                                    paddingBottom: initialData ? 0 : 16,
+                                    paddingBottom: name.length > 0 ? 0 : 16,
                                     paddingVertical: 0
                                 }}
                                 placeholder="Ej. Fondo de Emergencia"
@@ -154,6 +155,19 @@ export function AddBucketModal({ isOpen, onClose, onSubmit, initialData }: AddBu
                                 {initialData ? "Guardar Cambios" : "Crear Bucket"}
                             </Text>
                         </Button>
+
+                        {initialData && (
+                            <TouchableOpacity
+                                onPress={() => {
+                                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                                    onDelete?.(initialData.id);
+                                    onClose();
+                                }}
+                                className="mt-4 items-center justify-center p-4"
+                            >
+                                <Text className="text-rose-500 font-bold uppercase tracking-widest text-[10px]">Eliminar Bucket</Text>
+                            </TouchableOpacity>
+                        )}
                     </ScrollView>
                 </View>
             </KeyboardAvoidingView>

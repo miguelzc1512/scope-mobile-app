@@ -7,6 +7,7 @@ export interface PlanLimits {
     maxTarjetas: number;
     maxBuckets: number;
     timelineMonths: number;
+    calendarMonths: number;
     hasAvalanche: boolean;
     hasSimulator: boolean;
     maxGroups: number;
@@ -20,6 +21,7 @@ export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
         maxTarjetas: 1,
         maxBuckets: 1,
         timelineMonths: 6,
+        calendarMonths: 3,
         hasAvalanche: false,
         hasSimulator: false,
         maxGroups: 1,
@@ -31,6 +33,7 @@ export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
         maxTarjetas: 3,
         maxBuckets: 5,
         timelineMonths: 12,
+        calendarMonths: 12,
         hasAvalanche: true,
         hasSimulator: true,
         maxGroups: 3,
@@ -42,6 +45,7 @@ export const PLAN_LIMITS: Record<PlanType, PlanLimits> = {
         maxTarjetas: 100,
         maxBuckets: 100,
         timelineMonths: 24,
+        calendarMonths: 24,
         hasAvalanche: true,
         hasSimulator: true,
         maxGroups: 100,

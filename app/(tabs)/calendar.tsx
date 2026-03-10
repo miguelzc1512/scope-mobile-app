@@ -3,7 +3,7 @@ import { useState, useMemo } from 'react';
 import { View, Text, ScrollView, Platform, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar, LocaleConfig } from 'react-native-calendars';
-import { format, parseISO, getDate, differenceInDays, addMonths, endOfMonth, isAfter, startOfMonth, isSameMonth } from 'date-fns';
+import { format, parseISO, getDate, differenceInDays, addMonths, endOfMonth, isAfter, isBefore, startOfMonth, isSameMonth } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { CommitmentItem } from '../../components/commitments/CommitmentItem';
 import { CommitmentDetailModal } from '../../components/commitments/CommitmentDetailModal';
@@ -33,17 +33,16 @@ export default function CalendarScreen() {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
 
-    const planLimit = PLAN_LIMITS[currentPlan]?.timelineMonths || 1;
+    const planLimit = PLAN_LIMITS[currentPlan]?.calendarMonths || 1;
     const maxDate = useMemo(() => {
         const d = endOfMonth(addMonths(new Date(), planLimit - 1));
         return format(d, 'yyyy-MM-dd');
     }, [planLimit]);
 
     const minDate = useMemo(() => {
-        // We allow some history? Let's say 2 months back just to be safe, or just today.
-        // Usually, users want to see previous months. Let's not restrict the past, only the future.
-        return undefined;
-    }, []);
+        const d = startOfMonth(addMonths(new Date(), -(planLimit - 1)));
+        return format(d, 'yyyy-MM-dd');
+    }, [planLimit]);
 
     // We use a memoized today string to avoid unnecessary recalculations
     const todayStr = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
@@ -97,89 +96,33 @@ export default function CalendarScreen() {
                 }
             }
 
+            // Find dots for this day
+            const dayDots: string[] = [];
+            cards.forEach(card => {
+                const cutoff = card.cutoffDay ? Math.min(card.cutoffDay, daysInMonth) : undefined;
+                const payment = card.paymentDueDay ? Math.min(card.paymentDueDay, daysInMonth) : undefined;
+
+                if (cutoff === day) {
+                    dayDots.push('#10B981'); // Green Cutoff
+                }
+                if (payment === day) {
+                    dayDots.push('#F59E0B'); // Amber Due
+                }
+            });
+
             marked[dateStr] = {
-                // Pass custom info for the dayComponent
                 customData: {
                     backgroundColor: bgColor,
                     textColor: textColor,
                     isToday: dateStr === todayStr,
                     isSelected: dateStr === selectedDate,
+                    dots: dayDots.length > 0 ? dayDots : undefined
                 }
             };
         }
 
-        // 2. Cycle Dots (Cutoff and Due)
-        cards.forEach(card => {
-            if (card.cutoffDay) {
-                const day = Math.min(card.cutoffDay, daysInMonth);
-                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                if (!marked[dateStr]) marked[dateStr] = { customData: {} };
-                if (!marked[dateStr].customData.dots) marked[dateStr].customData.dots = [];
-                marked[dateStr].customData.dots.push('#10B981'); // Green Cutoff
-            }
-            if (card.paymentDueDay) {
-                const day = Math.min(card.paymentDueDay, daysInMonth);
-                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-                if (!marked[dateStr]) marked[dateStr] = { customData: {} };
-                if (!marked[dateStr].customData.dots) marked[dateStr].customData.dots = [];
-                marked[dateStr].customData.dots.push('#F59E0B'); // Amber Due
-            }
-        });
-
         return marked;
-    }, [heatmapData, selectedDate, todayStr, colors, currentMonth, cards]);
-
-    // Custom Day Component to handle "HOY" and visible dots
-    const renderCustomDay = ({ date, state, marking }: any) => {
-        const data = marking?.customData || {};
-        const isSelected = data.isSelected;
-        const isToday = data.isToday;
-        const isDisabled = state === 'disabled';
-
-        return (
-            <TouchableOpacity
-                onPress={() => setSelectedDate(date.dateString)}
-                style={{
-                    backgroundColor: data.backgroundColor || 'transparent',
-                    borderRadius: 8,
-                    width: 36,
-                    height: 36,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    opacity: isDisabled ? 0.3 : 1,
-                    borderWidth: isSelected ? 2 : 0,
-                    borderColor: colors.textPrimary,
-                }}
-            >
-                <Text
-                    style={{
-                        color: isDark ? '#FFFFFF' : '#000000',
-                        fontSize: isToday ? 10 : 14,
-                        fontWeight: (isSelected || isToday) ? 'bold' : 'normal',
-                        textDecorationLine: 'none'
-                    }}
-                >
-                    {isToday ? 'HOY' : date.day}
-                </Text>
-
-                {/* Dots */}
-                <View style={{ flexDirection: 'row', position: 'absolute', bottom: 4 }}>
-                    {data.dots?.map((dotColor: string, i: number) => (
-                        <View
-                            key={i}
-                            style={{
-                                width: 4,
-                                height: 4,
-                                borderRadius: 2,
-                                backgroundColor: dotColor,
-                                marginHorizontal: 1
-                            }}
-                        />
-                    ))}
-                </View>
-            </TouchableOpacity>
-        );
-    };
+    }, [heatmapData, selectedDate, todayStr, colors, currentMonth, cards, commitments]);
 
     // Get items for selected day
     const dayDebts = useMemo(() => {
@@ -239,6 +182,8 @@ export default function CalendarScreen() {
                 className="flex-1 px-4"
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={{ paddingTop: insets.top + 100, paddingBottom: 100 }}
+                scrollEventThrottle={16}
+                decelerationRate="fast"
             >
                 <Card className="bg-surface border-0 mb-6 overflow-hidden shadow-2xl">
                     <Calendar
@@ -288,12 +233,21 @@ export default function CalendarScreen() {
                                     return <View style={{ width: 24 }} />;
                                 }
                                 return <ChevronRight color={isDark ? colors.textSecondary : '#000000'} size={24} />;
+                            } else {
+                                const prevMonth = addMonths(currentMonth, -1);
+                                const isAtLimit = isBefore(startOfMonth(prevMonth), startOfMonth(parseISO(minDate)));
+                                if (isAtLimit && currentPlan === 'Elite') {
+                                    return <View style={{ width: 24 }} />;
+                                }
+                                return <ChevronLeft color={isDark ? colors.textSecondary : '#000000'} size={24} />;
                             }
-                            return <ChevronLeft color={isDark ? colors.textSecondary : '#000000'} size={24} />;
                         }}
                         onDayPress={day => {
                             // Enforce date limit for clicks too
-                            if (isAfter(parseISO(day.dateString), parseISO(maxDate))) {
+                            const isAfterMax = isAfter(parseISO(day.dateString), parseISO(maxDate));
+                            const isBeforeMin = isBefore(parseISO(day.dateString), startOfMonth(parseISO(minDate)));
+
+                            if (isAfterMax || isBeforeMin) {
                                 if (currentPlan !== 'Elite') {
                                     setShowPremiumModal(true);
                                 }
@@ -303,8 +257,81 @@ export default function CalendarScreen() {
                         }}
                         onMonthChange={month => setCurrentMonth(new Date(month.year, month.month - 1, 1))}
                         markedDates={markedDates}
-                        dayComponent={renderCustomDay}
+                        dayComponent={({ date, state, marking }: any) => {
+                            const data = marking?.customData || {};
+                            const isSelected = data.isSelected;
+                            const isToday = data.isToday;
+                            const isDisabled = state === 'disabled';
+
+                            return (
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        const isAfterMax = isAfter(parseISO(date.dateString), parseISO(maxDate));
+                                        const isBeforeMin = isBefore(parseISO(date.dateString), startOfMonth(parseISO(minDate)));
+                                        if (isAfterMax || isBeforeMin) {
+                                            if (currentPlan !== 'Elite') setShowPremiumModal(true);
+                                            return;
+                                        }
+                                        setSelectedDate(date.dateString);
+                                    }}
+                                    style={{
+                                        backgroundColor: data.backgroundColor || 'transparent',
+                                        borderRadius: 8,
+                                        width: 36,
+                                        height: 36,
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        opacity: isDisabled ? 0.3 : 1,
+                                        borderWidth: isSelected ? 2 : 0,
+                                        borderColor: colors.textPrimary,
+                                    }}
+                                >
+                                    <Text
+                                        style={{
+                                            color: isDark ? '#FFFFFF' : '#000000',
+                                            fontSize: isToday ? 10 : 14,
+                                            fontWeight: (isSelected || isToday) ? 'bold' : 'normal',
+                                            textDecorationLine: 'none',
+                                            zIndex: 5
+                                        }}
+                                    >
+                                        {isToday ? 'HOY' : date.day}
+                                    </Text>
+
+                                    {/* Dots Container with extra high zIndex */}
+                                    <View style={{
+                                        flexDirection: 'row',
+                                        position: 'absolute',
+                                        bottom: 3,
+                                        zIndex: 20,
+                                        elevation: 5
+                                    }}>
+                                        {data.dots?.map((dotColor: string, i: number) => (
+                                            <View
+                                                key={i}
+                                                style={{
+                                                    width: 6,
+                                                    height: 6,
+                                                    borderRadius: 3,
+                                                    backgroundColor: dotColor,
+                                                    marginHorizontal: 1,
+                                                    borderWidth: 1,
+                                                    borderColor: '#FFFFFF',
+                                                    shadowColor: '#000000',
+                                                    shadowOffset: { width: 0, height: 1 },
+                                                    shadowOpacity: 0.2,
+                                                    shadowRadius: 1,
+                                                    elevation: 2
+                                                }}
+                                            />
+                                        ))}
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        }}
+                        minDate={minDate}
                         maxDate={maxDate}
+                        enableSwipeMonths={true}
                         onPressArrowRight={(addMonth) => {
                             const nextMonth = addMonths(currentMonth, 1);
                             if (isAfter(startOfMonth(nextMonth), parseISO(maxDate))) {
@@ -313,6 +340,16 @@ export default function CalendarScreen() {
                                 }
                             } else {
                                 addMonth();
+                            }
+                        }}
+                        onPressArrowLeft={(subMonth) => {
+                            const prevMonth = addMonths(currentMonth, -1);
+                            if (isBefore(startOfMonth(prevMonth), startOfMonth(parseISO(minDate)))) {
+                                if (currentPlan !== 'Elite') {
+                                    setShowPremiumModal(true);
+                                }
+                            } else {
+                                subMonth();
                             }
                         }}
                     />

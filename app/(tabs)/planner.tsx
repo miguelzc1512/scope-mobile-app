@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Platform, TouchableOpacity, TextInput, KeyboardAvoidingView, StyleSheet, Alert } from 'react-native';
+import { View, Text, ScrollView, Platform, TouchableOpacity, TextInput, KeyboardAvoidingView, StyleSheet, Alert, LayoutAnimation, UIManager } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card, CardContent } from '../../components/ui/Card';
-import { Plus, Eye, EyeOff, TrendingUp, TrendingDown, ChevronRight, ChevronUp, ChevronDown, Calculator, Trophy, Flame, Info, DollarSign, Target, CreditCard as CardIcon, Lock as LockIcon, Calendar, Zap } from 'lucide-react-native';
+import { Plus, Eye, EyeOff, TrendingUp, TrendingDown, ChevronRight, ChevronUp, ChevronDown, Calculator, Trophy, Flame, Info, DollarSign, Target, CreditCard as CardIcon, Lock as LockIcon, Calendar, Zap, Trash2 } from 'lucide-react-native';
 import { BlurView } from 'expo-blur';
 import { formatCurrency } from '../../utils/currency';
 import { format, addMonths } from 'date-fns';
@@ -14,6 +14,7 @@ import * as Haptics from 'expo-haptics';
 import { cn } from '../../utils/cn';
 import { Commitment, Bucket } from '../../types';
 import { AddBucketModal } from '../../components/commitments/AddBucketModal';
+import { Swipeable } from 'react-native-gesture-handler';
 import { calculateFinancialTotals, isCommitmentActiveInMonth, calculateDebtProjection, getLatestCommitmentEndDate } from '../../utils/financeUtils';
 import { PLAN_LIMITS } from '../../utils/planLimits';
 import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
@@ -21,6 +22,12 @@ import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 export default function PlannerScreen() {
     const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets, cards, currentPlan, applyExtraPayment } = useAppStore();
     const { colors, isDark } = useTheme();
+
+    if (Platform.OS === 'android') {
+        if (UIManager.setLayoutAnimationEnabledExperimental) {
+            UIManager.setLayoutAnimationEnabledExperimental(true);
+        }
+    }
 
     const now = new Date();
     const totals = useMemo(() =>
@@ -41,7 +48,7 @@ export default function PlannerScreen() {
     // Simulator State
     const [selectedDebtId, setSelectedDebtId] = useState<string | null>(null);
     const [extraPayment, setExtraPayment] = useState<string>('');
-    const [projectionMonths, setProjectionMonths] = useState(12);
+    const [projectionMonths, setProjectionMonths] = useState(6);
 
     const handleApplyExtraPayment = () => {
         const amount = parseFloat(extraPayment);
@@ -153,10 +160,10 @@ export default function PlannerScreen() {
     const totalAllocatedPercent = buckets.reduce((acc, b) => acc + b.percentage, 0);
 
     const handleAddBucket = (newBucket: { id?: string; name: string; percentage: number; color: string }) => {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
         if (newBucket.id) {
             // Update existing
             const updatedBuckets = buckets.map(b => b.id === newBucket.id ? { ...b, ...newBucket } : b);
-            updateBucket(newBucket.id, { name: newBucket.name, percentage: newBucket.percentage, color: newBucket.color });
             setBuckets(updatedBuckets as Bucket[]);
         } else {
             // Check limit
@@ -173,6 +180,24 @@ export default function PlannerScreen() {
             } as Bucket;
             setBuckets([...buckets, bucketWithId]);
         }
+        setEditingBucket(null);
+    };
+
+    const handleDeleteBucket = (id: string) => {
+        // Mejorar la animación de borrado para que se sienta más fluida
+        LayoutAnimation.configureNext({
+            duration: 350,
+            delete: {
+                type: LayoutAnimation.Types.easeInEaseOut,
+                property: LayoutAnimation.Properties.opacity,
+            },
+            update: {
+                type: LayoutAnimation.Types.spring,
+                springDamping: 0.7,
+            },
+        });
+        const updatedBuckets = buckets.filter(b => b.id !== id);
+        setBuckets(updatedBuckets);
         setEditingBucket(null);
     };
 
@@ -349,7 +374,11 @@ export default function PlannerScreen() {
                                         <View className="flex-1">
                                             <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2px]">Meta: Cero Deudas</Text>
                                             <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-3xl font-black">
-                                                {format(Math.max(globalStrategy.debtFreeDate.getTime(), (latestCommitmentDate?.getTime() || 0)), 'MMMM yyyy', { locale: es })}
+                                                {(() => {
+                                                    const date = Math.max(globalStrategy.debtFreeDate.getTime(), (latestCommitmentDate?.getTime() || 0));
+                                                    const formatted = format(date, 'MMMM yyyy', { locale: es });
+                                                    return formatted.charAt(0).toUpperCase() + formatted.slice(1);
+                                                })()}
                                             </Text>
                                         </View>
                                     </View>
@@ -573,7 +602,7 @@ export default function PlannerScreen() {
                                     {/* Fixed Costs Section */}
                                     <View
                                         style={{ width: `${Math.min(100, (totals.fixedCosts / totals.totalIncome) * 100)}%` }}
-                                        className="h-full bg-zinc-500/30"
+                                        className="h-full bg-yellow-400"
                                     />
                                     {/* Buckets Sections */}
                                     {buckets.map(b => (
@@ -586,7 +615,10 @@ export default function PlannerScreen() {
                                 </View>
                                 <View className="flex-row justify-between w-full mt-4 px-2">
                                     <View>
-                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Gastos Fijos</Text>
+                                        <View className="flex-row items-center gap-1.5 mb-1">
+                                            <View className="w-2 h-2 rounded-full bg-yellow-400" />
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Gastos Fijos</Text>
+                                        </View>
                                         <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-xl font-black">{formatCurrency(totals.fixedCosts)}</Text>
                                     </View>
                                     <View className="items-end">
@@ -597,7 +629,7 @@ export default function PlannerScreen() {
                                     </View>
                                 </View>
                                 <View className="flex-row items-center gap-2 mt-2 px-2 self-start">
-                                    <View className="w-2 h-2 rounded-full bg-zinc-500/30" />
+                                    <View className="w-2 h-2 rounded-full bg-yellow-400" />
                                     <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[9px] font-bold uppercase">Gastos Fijos</Text>
                                     <View className="w-2 h-2 rounded-full bg-emerald-500" />
                                     <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[9px] font-bold uppercase">Buckets</Text>
@@ -614,28 +646,58 @@ export default function PlannerScreen() {
 
                             {/* Buckets List */}
                             {buckets.map((bucket, i) => (
-                                <View key={bucket.id} className="mb-8">
-                                    <View className="flex-row justify-between items-end mb-4 px-1">
-                                        <View className="flex-row items-center gap-3">
-                                            <View className={cn("w-3 h-3 rounded-full", bucket.color)} />
-                                            <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="font-black text-lg">{bucket.name}</Text>
-                                        </View>
-                                        <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="font-bold">{formatCurrency((totalIncome * bucket.percentage) / 100)}/mes</Text>
-                                    </View>
-                                    <View className="h-2.5 bg-surface-hover rounded-full overflow-hidden mb-2">
-                                        <View style={{ width: `${bucket.percentage}%` }} className={cn("h-full", bucket.color)} />
-                                    </View>
-                                    <View className="flex-row justify-between">
-                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-widest">{bucket.percentage}% Asignación</Text>
-                                        <TouchableOpacity onPress={() => {
-                                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                                            setEditingBucket(bucket);
-                                            setShowAddBucket(true);
-                                        }}>
-                                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-widest">Editar</Text>
+                                <Swipeable
+                                    key={bucket.id}
+                                    containerStyle={{ marginBottom: 32 }}
+                                    renderRightActions={() => (
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                                                Alert.alert(
+                                                    "Eliminar Bucket",
+                                                    `¿Estás seguro de que deseas eliminar el bucket "${bucket.name}"?`,
+                                                    [
+                                                        { text: "Cancelar", style: "cancel" },
+                                                        {
+                                                            text: "Eliminar",
+                                                            style: "destructive",
+                                                            onPress: () => {
+                                                                handleDeleteBucket(bucket.id);
+                                                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                                                            }
+                                                        }
+                                                    ]
+                                                );
+                                            }}
+                                            className="bg-red-500 justify-center items-center w-20 rounded-[32px] ml-4"
+                                        >
+                                            <Trash2 color="white" size={24} />
                                         </TouchableOpacity>
+                                    )}
+                                >
+                                    <View className="p-8 bg-surface rounded-[40px] border border-border">
+                                        <View className="flex-row justify-between items-end mb-4 px-1">
+                                            <View className="flex-row items-center gap-3">
+                                                <View className={cn("w-3 h-3 rounded-full", bucket.color)} />
+                                                <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="font-black text-lg">{bucket.name}</Text>
+                                            </View>
+                                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="font-bold">{formatCurrency((totalIncome * bucket.percentage) / 100)}/mes</Text>
+                                        </View>
+                                        <View className="h-2.5 bg-surface-hover rounded-full overflow-hidden mb-2">
+                                            <View style={{ width: `${bucket.percentage}%` }} className={cn("h-full", bucket.color)} />
+                                        </View>
+                                        <View className="flex-row justify-between">
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-widest">{bucket.percentage}% Asignación</Text>
+                                            <TouchableOpacity onPress={() => {
+                                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                                                setEditingBucket(bucket);
+                                                setShowAddBucket(true);
+                                            }}>
+                                                <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] font-black uppercase tracking-widest">Editar</Text>
+                                            </TouchableOpacity>
+                                        </View>
                                     </View>
-                                </View>
+                                </Swipeable>
                             ))}
 
                             {/* Projection Selector */}
@@ -713,6 +775,7 @@ export default function PlannerScreen() {
                     setEditingBucket(null);
                 }}
                 onSubmit={handleAddBucket}
+                onDelete={handleDeleteBucket}
                 initialData={editingBucket}
             />
 
