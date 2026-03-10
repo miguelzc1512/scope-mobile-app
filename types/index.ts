@@ -13,6 +13,12 @@ export interface CreditCard {
     interestRate?: number;
 }
 
+export interface ExtraPayment {
+    id: string;
+    amount: number;
+    date: Date | string;
+}
+
 export interface Commitment {
     id?: string;
     userId?: string;
@@ -28,6 +34,8 @@ export interface Commitment {
     cardId?: string;
     isShared?: boolean;
     source?: string; // 'hub' for shared commits
+    paymentHistory?: ExtraPayment[];
+    totalAmountPaid?: number;
 }
 
 export interface Income {

@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { View, Text, ScrollView, Platform, TouchableOpacity, TextInput, KeyboardAvoidingView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, Platform, TouchableOpacity, TextInput, KeyboardAvoidingView, StyleSheet, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Card, CardContent } from '../../components/ui/Card';
-import { Plus, Eye, EyeOff, TrendingUp, TrendingDown, ChevronRight, ChevronUp, ChevronDown, Calculator, Trophy, Flame, Info, DollarSign, Target, CreditCard as CardIcon, Lock as LockIcon } from 'lucide-react-native';
+import { Plus, Eye, EyeOff, TrendingUp, TrendingDown, ChevronRight, ChevronUp, ChevronDown, Calculator, Trophy, Flame, Info, DollarSign, Target, CreditCard as CardIcon, Lock as LockIcon, Calendar, Zap } from 'lucide-react-native';
 import { BlurView } from 'expo-blur';
 import { formatCurrency } from '../../utils/currency';
+import { format, addMonths } from 'date-fns';
+import { es } from 'date-fns/locale';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
@@ -12,12 +14,12 @@ import * as Haptics from 'expo-haptics';
 import { cn } from '../../utils/cn';
 import { Commitment, Bucket } from '../../types';
 import { AddBucketModal } from '../../components/commitments/AddBucketModal';
-import { calculateFinancialTotals, isCommitmentActiveInMonth } from '../../utils/financeUtils';
+import { calculateFinancialTotals, isCommitmentActiveInMonth, calculateDebtProjection, getLatestCommitmentEndDate } from '../../utils/financeUtils';
 import { PLAN_LIMITS } from '../../utils/planLimits';
 import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 
 export default function PlannerScreen() {
-    const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets, cards, currentPlan } = useAppStore();
+    const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets, cards, currentPlan, applyExtraPayment } = useAppStore();
     const { colors, isDark } = useTheme();
 
     const now = new Date();
@@ -41,16 +43,45 @@ export default function PlannerScreen() {
     const [extraPayment, setExtraPayment] = useState<string>('');
     const [projectionMonths, setProjectionMonths] = useState(12);
 
-    const debts = commitments.filter(c => c.type === 'debt' && isCommitmentActiveInMonth(c, now.getMonth(), now.getFullYear()));
+    const handleApplyExtraPayment = () => {
+        const amount = parseFloat(extraPayment);
+        if (isNaN(amount) || amount <= 0 || sortedDebts.length === 0) return;
+
+        const targetDebt = sortedDebts[0];
+
+        Alert.alert(
+            "Aplicar Pago Extra",
+            `¿Deseas aplicar un pago extra de ${formatCurrency(amount)} a tu deuda "${targetDebt.name}"?`,
+            [
+                { text: "Cancelar", style: "cancel" },
+                {
+                    text: "Aplicar",
+                    onPress: () => {
+                        applyExtraPayment(amount, strategy);
+                        setExtraPayment('');
+                        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                    }
+                }
+            ]
+        );
+    };
+
+    const debts = commitments.filter(c => c.type === 'debt' && c.active !== false);
 
     // Sorting Logic
     const sortedDebts = [...debts].sort((a, b) => {
         if (strategy === 'snowball') {
             return (a.totalAmount || 0) - (b.totalAmount || 0);
         } else {
-            return (b.interestRate || 0) - (a.interestRate || 0);
+            const cardA = cards.find(c => c.id === a.cardId);
+            const cardB = cards.find(c => c.id === b.cardId);
+            const rateA = cardA?.interestRate || a.interestRate || 0;
+            const rateB = cardB?.interestRate || b.interestRate || 0;
+            return rateB - rateA;
         }
     });
+
+    const latestCommitmentDate = useMemo(() => getLatestCommitmentEndDate(commitments), [commitments]);
 
     useEffect(() => {
         if (!selectedDebtId && sortedDebts.length > 0) {
@@ -62,7 +93,7 @@ export default function PlannerScreen() {
 
     // Payoff Math
     const calculatePayoff = (debt: Commitment, extra: number) => {
-        if (!debt || debt.monthlyAmount <= 0) return { months: 0, totalPaid: 0, totalInterest: 0 };
+        if (!debt || debt.monthlyAmount <= 0) return { months: 0, totalPaid: 0, totalInterest: 0, annualRate: 0 };
         const balance = debt.totalAmount || 0;
 
         // Find linked card for APR
@@ -71,19 +102,19 @@ export default function PlannerScreen() {
 
         if (annualRate <= 0) {
             const months = Math.ceil(Math.max(0, balance - extra) / debt.monthlyAmount);
-            return { months, totalPaid: balance, totalInterest: 0 };
+            return { months, totalPaid: balance, totalInterest: 0, annualRate };
         }
 
         const monthlyRate = annualRate / 100 / 12;
-        const monthlyPayment = debt.monthlyAmount + extra;
+        const monthlyPayment = debt.monthlyAmount;
 
-        let remainingBalance = balance;
+        let remainingBalance = balance - extra;
         let months = 0;
         let totalInterest = 0;
 
         // Simple amortization loop for projection
-        while (remainingBalance > 0 && months < 360) { // Cap at 30 years
-            const interest = remainingBalance * monthlyRate;
+        while (remainingBalance > 0 && months < 600) { // Cap at 50 years to avoid infinite loops
+            const interest = Math.max(0, remainingBalance * monthlyRate);
             totalInterest += interest;
             remainingBalance = remainingBalance + interest - monthlyPayment;
             months++;
@@ -97,9 +128,23 @@ export default function PlannerScreen() {
         };
     };
 
-    const currentStats = selectedDebt ? calculatePayoff(selectedDebt, 0) : { months: 0, totalPaid: 0, annualRate: 0 };
+    const globalStrategy = useMemo(() => {
+        if (sortedDebts.length === 0) return null;
+
+        const extraMonthly = parseFloat(extraPayment) || 0;
+        const current = calculateDebtProjection(sortedDebts, cards, extraMonthly, true);
+        const baseline = calculateDebtProjection(sortedDebts, cards, 0, false);
+
+        return {
+            ...current,
+            interestSaved: Math.max(0, baseline.totalInterest - current.totalInterest),
+            totalPaid: current.totalPaid
+        };
+    }, [sortedDebts, extraPayment, cards]);
+
+    const currentStats = selectedDebt ? calculatePayoff(selectedDebt, 0) : { months: 0, totalPaid: 0, totalInterest: 0, annualRate: 0 };
     const extraNum = parseFloat(extraPayment) || 0;
-    const acceleratedStats = selectedDebt ? calculatePayoff(selectedDebt, extraNum) : { months: 0, totalPaid: 0, annualRate: 0 };
+    const acceleratedStats = selectedDebt ? calculatePayoff(selectedDebt, extraNum) : { months: 0, totalPaid: 0, totalInterest: 0, annualRate: 0 };
     const monthsSaved = Math.max(0, currentStats.months - acceleratedStats.months);
 
     // Buckets Math - Already calculated in 'totals' following the new unified logic
@@ -245,24 +290,18 @@ export default function PlannerScreen() {
                                 <TouchableOpacity
                                     onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); setStrategy('snowball'); }}
                                     style={{
-                                        backgroundColor: strategy === 'snowball'
-                                            ? (isDark ? '#FFFFFF' : '#000000')
-                                            : (isDark ? '#09090B' : 'transparent'),
-                                        borderColor: isDark ? (strategy === 'snowball' ? '#FFFFFF' : '#18181B') : '#E4E4E7'
+                                        backgroundColor: strategy === 'snowball' ? (isDark ? '#FFFFFF' : '#000000') : (isDark ? '#09090B' : 'transparent'),
+                                        borderColor: strategy === 'snowball' ? (isDark ? '#FFFFFF' : '#000000') : (isDark ? '#18181B' : '#E4E4E7')
                                     }}
                                     className="flex-1 py-4 rounded-3xl border items-center justify-center gap-2"
                                 >
                                     <Trophy
                                         size={18}
-                                        color={strategy === 'snowball'
-                                            ? (isDark ? '#000000' : '#FFFFFF')
-                                            : (isDark ? '#52525B' : '#71717A')}
+                                        color={strategy === 'snowball' ? (isDark ? '#000000' : '#FFFFFF') : (isDark ? '#52525B' : '#71717A')}
                                     />
                                     <Text
                                         style={{
-                                            color: strategy === 'snowball'
-                                                ? (isDark ? '#000000' : '#FFFFFF')
-                                                : (isDark ? '#52525B' : '#71717A')
+                                            color: strategy === 'snowball' ? (isDark ? '#000000' : '#FFFFFF') : (isDark ? '#52525B' : '#71717A')
                                         }}
                                         className="font-black text-[10px] uppercase tracking-widest"
                                     >
@@ -272,10 +311,8 @@ export default function PlannerScreen() {
                                 <TouchableOpacity
                                     onPress={() => handleStrategyChange('avalanche')}
                                     style={{
-                                        backgroundColor: strategy === 'avalanche'
-                                            ? (isDark ? '#FFFFFF' : '#000000')
-                                            : (isDark ? '#09090B' : 'transparent'),
-                                        borderColor: isDark ? (strategy === 'avalanche' ? '#FFFFFF' : '#18181B') : '#E4E4E7',
+                                        backgroundColor: strategy === 'avalanche' ? (isDark ? '#FFFFFF' : '#000000') : (isDark ? '#09090B' : 'transparent'),
+                                        borderColor: strategy === 'avalanche' ? (isDark ? '#FFFFFF' : '#000000') : (isDark ? '#18181B' : '#E4E4E7'),
                                         opacity: (!PLAN_LIMITS[currentPlan].hasAvalanche) ? 0.5 : 1
                                     }}
                                     className="flex-1 py-4 rounded-3xl border items-center justify-center gap-2"
@@ -293,9 +330,7 @@ export default function PlannerScreen() {
                                     </View>
                                     <Text
                                         style={{
-                                            color: strategy === 'avalanche'
-                                                ? (isDark ? '#000000' : '#FFFFFF')
-                                                : (isDark ? '#52525B' : '#71717A')
+                                            color: strategy === 'avalanche' ? (isDark ? '#000000' : '#FFFFFF') : (isDark ? '#52525B' : '#71717A')
                                         }}
                                         className="font-black text-[10px] uppercase tracking-widest"
                                     >
@@ -304,14 +339,60 @@ export default function PlannerScreen() {
                                 </TouchableOpacity>
                             </View>
 
+                            {/* Global Summary Card */}
+                            {globalStrategy && sortedDebts.length > 0 && (
+                                <View style={{ backgroundColor: isDark ? '#18181B' : '#FFFFFF', borderColor: isDark ? '#27272A' : '#E4E4E7' }} className="p-6 rounded-[40px] border mb-8 shadow-sm">
+                                    <View className="flex-row items-center gap-4 mb-5">
+                                        <View className="bg-blue-500/10 p-3 rounded-2xl">
+                                            <Trophy color="#3b82f6" size={32} />
+                                        </View>
+                                        <View className="flex-1">
+                                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2px]">Meta: Cero Deudas</Text>
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-3xl font-black">
+                                                {format(Math.max(globalStrategy.debtFreeDate.getTime(), (latestCommitmentDate?.getTime() || 0)), 'MMMM yyyy', { locale: es })}
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    <View className="flex-row gap-6">
+                                        <View className="flex-1">
+                                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] font-bold uppercase mb-1">Tiempo</Text>
+                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-xl font-black">
+                                                {Math.max(globalStrategy.months, latestCommitmentDate ? (latestCommitmentDate.getFullYear() * 12 + latestCommitmentDate.getMonth()) - (now.getFullYear() * 12 + now.getMonth()) : 0)} meses
+                                            </Text>
+                                        </View>
+                                        <View className="flex-1">
+                                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] font-bold uppercase mb-1">Ahorro Interés</Text>
+                                            <Text className="text-emerald-500 text-xl font-black">{formatCurrency(globalStrategy.interestSaved)}</Text>
+                                        </View>
+                                    </View>
+
+
+                                    {freeToSpend < 0 && (
+                                        <View className="mb-6 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex-row items-center gap-3">
+                                            <Info size={18} color="#f43f5e" />
+                                            <Text className="text-rose-500 text-[11px] font-bold flex-1">
+                                                Tus gastos y buckets superan tus ingresos. Ajusta tu presupuesto para asegurar que esta estrategia sea sostenible.
+                                            </Text>
+                                        </View>
+                                    )}
+
+
+                                </View>
+                            )}
+
                             {/* Debt List */}
                             <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-widest mb-4 ml-2">Orden de Pago Recomendado</Text>
                             {sortedDebts.map((debt, i) => {
-                                const isSelected = selectedDebtId === debt.id;
                                 const payoff = calculatePayoff(debt, 0);
+                                const extraNum = parseFloat(extraPayment) || 0;
+                                // For the first debt, we show accelerated payoff
+                                const payoffWithExtra = i === 0 ? calculatePayoff(debt, extraNum) : payoff;
+
                                 const card = cards.find(c => c.id === debt.cardId);
                                 const annualRate = card?.interestRate || debt.interestRate || 0;
 
+                                const isSelected = selectedDebt?.id === debt.id;
                                 return (
                                     <TouchableOpacity
                                         key={debt.id}
@@ -319,12 +400,14 @@ export default function PlannerScreen() {
                                         activeOpacity={0.9}
                                     >
                                         <Card
-                                            style={{ backgroundColor: isSelected ? (isDark ? '#FFFFFF' : '#000000') : (isDark ? '#18181B' : '#F4F4F5') }}
-                                            className="border-0 mb-3 overflow-hidden"
+                                            style={{
+                                                backgroundColor: isSelected ? (isDark ? '#FFFFFF' : '#000000') : (isDark ? '#18181B' : '#F4F4F5'),
+                                            }}
+                                            className="mb-3 overflow-hidden rounded-[32px] border-0"
                                         >
                                             <CardContent className="p-5 flex-row items-center">
                                                 {/* Left: Circular Index */}
-                                                <View style={{ backgroundColor: isDark ? '#000000' : '#FFFFFF' }} className="w-12 h-12 rounded-full items-center justify-center mr-4 border border-border">
+                                                <View style={{ backgroundColor: isDark ? '#27272A' : '#FFFFFF' }} className="w-12 h-12 rounded-full items-center justify-center mr-4 border border-border">
                                                     <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="font-black text-lg">{i + 1}</Text>
                                                 </View>
 
@@ -335,13 +418,18 @@ export default function PlannerScreen() {
                                                     </View>
 
                                                     <Text style={{ color: isSelected ? (isDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.6)') : (isDark ? '#A1A1AA' : '#71717A') }} className="text-xs font-medium">
-                                                        Saldo: {formatCurrency(debt.totalAmount || 0)} • Tasa anual: {annualRate}%
+                                                        Saldo: {formatCurrency(debt.totalAmount || 0)} • Tasa: {annualRate}%
                                                     </Text>
 
                                                     <View className="flex-row items-center mt-1">
-                                                        <Text className="text-orange-500 text-xs font-bold">
-                                                            Costo Real: {formatCurrency(payoff.totalPaid)}
+                                                        <Text className="text-orange-500 text-[10px] font-bold">
+                                                            Liquida en: {payoffWithExtra.months} meses
                                                         </Text>
+                                                        {i === 0 && extraNum > 0 && (
+                                                            <Text className="text-emerald-500 text-[10px] font-black ml-1 uppercase">
+                                                                (Acelerado ✔)
+                                                            </Text>
+                                                        )}
                                                         {payoff.totalInterest > 0 && (
                                                             <Text className="text-orange-500/60 text-[10px] ml-1 font-bold">
                                                                 (+{formatCurrency(payoff.totalInterest)} interés)
@@ -371,31 +459,47 @@ export default function PlannerScreen() {
                             {selectedDebt && (
                                 <View style={{ position: 'relative' }}>
                                     <Card className="bg-emerald-500/10 border border-emerald-500/20 mt-8 rounded-[32px] overflow-hidden">
-                                        <CardContent className="p-8">
-                                            {!PLAN_LIMITS[currentPlan].hasSimulator && (
-                                                <View style={StyleSheet.absoluteFill} className="z-50 items-center justify-center bg-background/80 rounded-[32px]">
+                                        {!PLAN_LIMITS[currentPlan].hasSimulator && (
+                                            <View style={StyleSheet.absoluteFill} className="z-50 rounded-[32px] overflow-hidden">
+                                                <BlurView
+                                                    intensity={Platform.OS === 'ios' ? 30 : 80}
+                                                    tint={isDark ? 'dark' : 'light'}
+                                                    style={StyleSheet.absoluteFill}
+                                                />
+                                                <View className="flex-1 items-center justify-center p-6">
+                                                    <View className="bg-zinc-900/10 p-4 rounded-full mb-4">
+                                                        <LockIcon color={isDark ? '#FFFFFF' : '#000000'} size={32} />
+                                                    </View>
+                                                    <Text style={{ color: colors.textPrimary }} className="text-xl font-black text-center mb-2">Simulador Premium</Text>
+                                                    <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-sm font-medium text-center mb-8 px-4">
+                                                        Calcula exactamente cuánto tiempo y dinero ahorras con pagos extra.
+                                                    </Text>
                                                     <TouchableOpacity
-                                                        style={{ backgroundColor: isDark ? '#10B981' : '#059669' }}
+                                                        style={{ backgroundColor: isDark ? '#FFFFFF' : '#000000' }}
                                                         className="px-8 py-4 rounded-full flex-row items-center gap-3 shadow-lg"
                                                         onPress={() => setShowPremiumModal(true)}
                                                     >
-                                                        <LockIcon color={isDark ? '#000000' : '#FFFFFF'} size={18} />
-                                                        <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black uppercase tracking-widest text-xs">Simulador Premium</Text>
+                                                        <Zap size={16} color={isDark ? '#000000' : '#FFFFFF'} />
+                                                        <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black uppercase tracking-widest text-xs">Desbloquear Simulador</Text>
                                                     </TouchableOpacity>
                                                 </View>
-                                            )}
+                                            </View>
+                                        )}
+                                        <CardContent className="p-8">
                                             <View className="flex-row items-center gap-4 mb-8">
                                                 <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="w-12 h-12 rounded-full items-center justify-center border border-emerald-500/10">
-                                                    <Target color="#10B981" size={24} />
+                                                    <Calculator color="#10B981" size={24} />
                                                 </View>
                                                 <View>
-                                                    <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest">SIMULANDO PARA</Text>
-                                                    <Text className="text-emerald-500 text-xl font-black">{selectedDebt.name.toLowerCase()}</Text>
+                                                    <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-2">ABONO EXTRA ÚNICO</Text>
+                                                    <Text className="text-emerald-500 text-xl font-black">
+                                                        {sortedDebts.length > 0 ? sortedDebts[0].name : 'Cero Deudas'}
+                                                    </Text>
                                                 </View>
                                             </View>
 
-                                            <View className="mb-8">
-                                                <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-4">PAGO EXTRA ÚNICO</Text>
+                                            <View className="mb-10">
+                                                <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-4">¿CUÁNTO EXTRA DESEAS ABONAR HOY?</Text>
                                                 <View style={{ backgroundColor: isDark ? 'rgba(0, 0, 0, 0.3)' : '#FFFFFF' }} className="flex-row items-center p-6 rounded-3xl border-2 border-emerald-500/20 shadow-sm">
                                                     <Text className="text-emerald-400 text-3xl font-black mr-3">$</Text>
                                                     <TextInput
@@ -425,30 +529,28 @@ export default function PlannerScreen() {
                                                 </View>
                                             </View>
 
-                                            <Text style={{ color: isDark ? 'rgba(52, 211, 153, 0.5)' : '#047857' }} className="text-center text-xs font-medium px-8 mb-10">
-                                                Los pagos extra acortan el plazo, pero tu pago mínimo mensual sigue igual.
-                                            </Text>
-
                                             {monthsSaved > 0 && (
                                                 <View style={{ backgroundColor: isDark ? 'rgba(16, 185, 129, 0.1)' : 'rgba(16, 185, 129, 0.05)' }} className="p-6 rounded-[32px] flex-row items-center gap-5 border border-emerald-500/10 mb-8 shadow-2xl">
                                                     <View className="bg-emerald-500/20 p-3 rounded-2xl">
-                                                        <TrendingDown size={28} color="#10B981" />
+                                                        <Flame color="#10B981" size={28} />
                                                     </View>
                                                     <View>
-                                                        <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-1">TIEMPO AHORRADO</Text>
+                                                        <Text className="text-emerald-500/60 text-[10px] font-black uppercase tracking-widest mb-1">MESES AHORRADOS</Text>
                                                         <Text className="text-emerald-500 text-2xl font-black tracking-tight">{monthsSaved} meses!</Text>
                                                     </View>
                                                 </View>
                                             )}
 
+
+
                                             <TouchableOpacity
-                                                style={{ backgroundColor: isDark ? '#10B981' : '#059669' }}
-                                                className="py-6 rounded-[32px] items-center"
-                                                onPress={() => {
-                                                    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-                                                }}
+                                                onPress={handleApplyExtraPayment}
+                                                style={{ backgroundColor: isDark ? '#FFFFFF' : '#000000' }}
+                                                className="mt-8 p-6 rounded-[32px] flex-row items-center justify-center gap-3 shadow-2xl"
+                                                activeOpacity={0.8}
                                             >
-                                                <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black text-lg">Apply Extra Payment</Text>
+                                                <Zap size={22} color={isDark ? '#000000' : '#FFFFFF'} fill={isDark ? '#000000' : '#FFFFFF'} />
+                                                <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black uppercase tracking-widest text-sm">Aplicar Pago Extra</Text>
                                             </TouchableOpacity>
                                         </CardContent>
                                     </Card>
@@ -474,12 +576,20 @@ export default function PlannerScreen() {
                                         <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-xl font-black">{formatCurrency(operatingBalance)}</Text>
                                     </View>
                                     <View className="items-end">
-                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">Asignado</Text>
-                                        <Text className={cn("text-xl font-black", totalAllocatedPercent > 100 ? "text-rose-500" : "text-emerald-500")}>
-                                            {totalAllocatedPercent}%
+                                        <Text style={{ color: isDark ? '#FFFFFF' : '#71717A' }} className="text-[10px] uppercase font-black tracking-widest">{freeToSpend < 0 ? 'Déficit' : 'Libre'}</Text>
+                                        <Text className={cn("text-xl font-black", freeToSpend < 0 ? "text-rose-500" : "text-emerald-500")}>
+                                            {formatCurrency(freeToSpend)}
                                         </Text>
                                     </View>
                                 </View>
+                                {freeToSpend < 0 && (
+                                    <View className="mt-6 p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex-row items-center gap-3 w-full">
+                                        <Info size={16} color="#f43f5e" />
+                                        <Text className="text-rose-500 text-[10px] font-bold flex-1">
+                                            Tus buckets y gastos fijos exceden tus ingresos. Considera reducir porcentajes de ahorro o gastos.
+                                        </Text>
+                                    </View>
+                                )}
                             </View>
 
                             {/* Buckets List */}
@@ -574,7 +684,7 @@ export default function PlannerScreen() {
                         </View>
                     )}
                 </ScrollView>
-            </View>
+            </View >
 
             <AddBucketModal
                 isOpen={showAddBucket}
@@ -592,7 +702,7 @@ export default function PlannerScreen() {
                 featureName={premiumFeature.name}
                 limitValue={premiumFeature.limit}
             />
-        </KeyboardAvoidingView>
+        </KeyboardAvoidingView >
     );
 }
 

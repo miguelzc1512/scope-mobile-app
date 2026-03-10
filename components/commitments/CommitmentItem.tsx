@@ -84,9 +84,14 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
 
             {/* Left Column: Name & Category Info */}
             <View className="flex-1 pr-3 mt-1">
-                <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="font-bold text-[17px] mb-0.5" numberOfLines={1}>
-                    {commitment.name}
-                </Text>
+                <View className="flex-row items-center mb-0.5">
+                    <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="font-bold text-[17px]" numberOfLines={1}>
+                        {commitment.name}
+                    </Text>
+                    {commitment.paymentHistory && commitment.paymentHistory.length > 0 && (
+                        <View className="w-1.5 h-1.5 rounded-full bg-emerald-500 ml-2" />
+                    )}
+                </View>
                 {commitment.type === 'subscription' ? (
                     <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-xs font-medium">Suscripción Fija</Text>
                 ) : isShared ? (

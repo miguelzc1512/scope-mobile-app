@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { View, Text, ScrollView, TouchableOpacity } from 'react-native';
 import { Modal } from '../ui/Modal';
-import { Check, Crown, Zap, ShieldCheck } from 'lucide-react-native';
+import { Check, Crown, Zap, ShieldCheck, Trophy } from 'lucide-react-native';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
 import { cn } from '../../utils/cn';
@@ -138,12 +138,15 @@ export function SubscriptionPlanModal({ isOpen, onClose, onFullyClosed }: Subscr
                         setCurrentPlan(selectedTab as any);
                         onClose();
                     }}
-                    style={{ backgroundColor: colors.textPrimary }}
+                    style={{ backgroundColor: isDark ? '#FFFFFF' : '#000000' }}
                     className="w-full h-16 rounded-full items-center justify-center mb-4 shadow-lg shadow-black/10"
                 >
-                    <Text style={{ color: colors.background }} className="font-black text-lg">
-                        {currentPlan === selectedTab ? 'Plan Actual' : `Mejorar el plan por $${activePlanData.price}`}
-                    </Text>
+                    <View className="flex-row items-center gap-3">
+                        <Trophy size={20} color={isDark ? '#000000' : '#FFFFFF'} />
+                        <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black text-lg">
+                            {currentPlan === selectedTab ? 'Plan Actual' : `Mejorar el plan por $${activePlanData.price}`}
+                        </Text>
+                    </View>
                 </TouchableOpacity>
 
                 <Text style={{ color: colors.textMuted }} className="text-[11px] text-center px-8 leading-4">

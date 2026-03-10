@@ -3,11 +3,15 @@ import { View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert } from 'rea
 import { useTheme } from '../../context/ThemeContext';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
-import { CreditCard as CardIcon, Calendar, Trash2, Pencil, CheckCircle2, AlertCircle } from 'lucide-react-native';
-import { format } from 'date-fns';
+import { CreditCard as CardIcon, Calendar, Trash2, Pencil, CheckCircle2, AlertCircle, Zap } from 'lucide-react-native';
+import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
+import { formatCurrency } from '../../utils/currency';
 import type { Commitment, CreditCard } from '../../types';
 import { COLOR_DEFINITIONS } from '../cards/HolographicCard';
+import { useAppStore } from '../../store/appStore';
+import { Swipeable } from 'react-native-gesture-handler';
+import * as Haptics from 'expo-haptics';
 
 interface CommitmentDetailModalProps {
     isOpen: boolean;
@@ -29,6 +33,7 @@ const getContrastColor = (hexcolor: string) => {
 
 export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdit, onDelete }: CommitmentDetailModalProps) {
     const { colors, isDark } = useTheme();
+    const { removeExtraPayment } = useAppStore();
     if (!commitment) return null;
 
     const start = new Date(commitment.startDate);
@@ -50,6 +55,8 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
         // Last payment month is start + (total - 1)
         endsDate.setMonth(endsDate.getMonth() + (commitment.totalMonths - 1));
     }
+
+    const totalExtra = (commitment.paymentHistory || []).reduce((sum, p) => sum + p.amount, 0);
 
     const handleDelete = () => {
         Alert.alert(
@@ -112,11 +119,18 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
 
                     {commitment.type === 'debt' && (
                         <>
-                            <View className="flex-row justify-between mb-2">
+                            <View className="flex-row justify-between items-baseline mb-2">
                                 <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest">Monto Total</Text>
-                                <Text style={{ color: colors.textPrimary }} className="text-sm font-black">
-                                    ${totalAmount.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
-                                </Text>
+                                <View className="flex-row items-center gap-2">
+                                    {totalExtra > 0 && (
+                                        <Text className="text-emerald-500 text-[10px] font-black mr-1">
+                                            (- {formatCurrency(totalExtra)})
+                                        </Text>
+                                    )}
+                                    <Text style={{ color: colors.textPrimary }} className="text-sm font-black">
+                                        {formatCurrency(totalAmount)}
+                                    </Text>
+                                </View>
                             </View>
                             <View style={{ backgroundColor: colors.surfaceHover }} className="h-2 rounded-full overflow-hidden mb-3">
                                 <View style={{ width: `${progress}%`, backgroundColor: colors.textPrimary }} className="h-full" />
@@ -183,6 +197,56 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                             : `Has pagado ${paymentsMade} de ${commitment.totalMonths} mensualidades.`}
                     </Text>
                 </View>
+
+                {/* Extra Payment History */}
+                {commitment.paymentHistory && commitment.paymentHistory.length > 0 && (
+                    <View className="mt-6">
+                        <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-xs font-bold uppercase tracking-widest mb-3 px-2">Historial de Pagos Extra</Text>
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="rounded-2xl border overflow-hidden">
+                            {commitment.paymentHistory.map((payment, index) => (
+                                <Swipeable
+                                    key={payment.id}
+                                    renderRightActions={() => (
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                                                Alert.alert(
+                                                    "Borrar Pago Extra",
+                                                    `¿Deseas borrar este pago extra de ${formatCurrency(payment.amount)}?`,
+                                                    [
+                                                        { text: "Cancelar", style: "cancel" },
+                                                        {
+                                                            text: "Borrar",
+                                                            style: "destructive",
+                                                            onPress: () => {
+                                                                removeExtraPayment(commitment.id!, payment.id);
+                                                                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                                                            }
+                                                        }
+                                                    ]
+                                                );
+                                            }}
+                                            className="bg-red-500 justify-center items-center w-20"
+                                        >
+                                            <Trash2 color="white" size={20} />
+                                        </TouchableOpacity>
+                                    )}
+                                >
+                                    <View style={{ borderTopWidth: index === 0 ? 0 : 1, borderTopColor: colors.border }} className="p-4 flex-row justify-between items-center bg-surface">
+                                        <View>
+                                            <Text style={{ color: isDark ? '#10B981' : '#059669' }} className="font-bold text-sm">+{formatCurrency(payment.amount)}</Text>
+                                            <Text style={{ color: colors.textSecondary }} className="text-[10px]">{format(typeof payment.date === 'string' ? parseISO(payment.date) : payment.date, "dd MMM yyyy", { locale: es })}</Text>
+                                        </View>
+                                        <View className="bg-emerald-500/10 px-2.5 py-1 rounded-lg flex-row items-center">
+                                            <Zap size={10} color="#10B981" style={{ marginRight: 4 }} />
+                                            <Text className="text-emerald-500 text-[9px] font-black uppercase">Aplicado</Text>
+                                        </View>
+                                    </View>
+                                </Swipeable>
+                            ))}
+                        </View>
+                    </View>
+                )}
 
                 {/* Footer Actions */}
                 <View className="flex-row gap-4 mt-4 pb-6">

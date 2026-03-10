@@ -79,16 +79,17 @@ export function PremiumFeatureModal({ isOpen, onClose, featureName, limitValue, 
                     style={[
                         s.upgradeButton,
                         {
-                            backgroundColor: isDark ? '#ffffff' : '#000000',
-                            shadowColor: isDark ? '#ffffff' : '#000000',
-                            elevation: isDark ? 10 : 5
+                            backgroundColor: isDark ? '#FFFFFF' : '#000000',
+                            borderWidth: isDark ? 1 : 0,
+                            borderColor: isDark ? 'rgba(255,255,255,0.2)' : 'transparent',
+                            elevation: 5
                         }
                     ]}
                     activeOpacity={0.8}
                     onPress={handleViewPlans}
                 >
-                    <Text style={[s.upgradeButtonText, { color: isDark ? '#000000' : '#ffffff' }]}>Ver Planes de Suscripción</Text>
-                    <ChevronRight size={18} color={isDark ? '#000000' : '#ffffff'} />
+                    <Text style={[s.upgradeButtonText, { color: isDark ? '#000000' : '#FFFFFF' }]}>Ver Planes de Suscripción</Text>
+                    <ChevronRight size={18} color={isDark ? '#000000' : '#FFFFFF'} />
                 </TouchableOpacity>
 
                 <TouchableOpacity

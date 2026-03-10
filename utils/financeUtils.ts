@@ -1,4 +1,4 @@
-import { Commitment, Income, Bucket } from '../types';
+import { Commitment, Income, Bucket, CreditCard } from '../types';
 import { isBefore, startOfMonth, parseISO, isValid } from 'date-fns';
 
 /**
@@ -74,7 +74,7 @@ export const calculateFinancialTotals = (
         isCommitmentActiveInMonth(c, targetMonth, targetYear)
     );
 
-    const debtTotal = activeCommitments.reduce((acc, c) =>
+    const activeDebtTotal = activeCommitments.reduce((acc, c) =>
         acc + (c.type === 'debt' && c.source !== 'hub' ? Number(c.monthlyAmount || 0) : 0), 0);
 
     const subTotal = activeCommitments.reduce((acc, c) =>
@@ -82,6 +82,21 @@ export const calculateFinancialTotals = (
 
     const hubTotal = activeCommitments.reduce((acc, c) =>
         acc + (c.source === 'hub' ? Number(c.monthlyAmount || 0) : 0), 0);
+
+    // Calculate extra payments for this month
+    const extraPaymentsTotal = activeCommitments.reduce((acc, c) => {
+        if (!c.paymentHistory) return acc;
+        const monthExtra = c.paymentHistory.reduce((pAcc, p) => {
+            const pDate = typeof p.date === 'string' ? parseISO(p.date) : p.date;
+            if (isValid(pDate) && pDate.getMonth() === targetMonth && pDate.getFullYear() === targetYear) {
+                return pAcc + p.amount;
+            }
+            return pAcc;
+        }, 0);
+        return acc + monthExtra;
+    }, 0);
+
+    const debtTotal = activeDebtTotal + extraPaymentsTotal;
 
     const fixedCosts = debtTotal + subTotal + hubTotal;
 
@@ -111,3 +126,133 @@ export const calculateFinancialTotals = (
         percentage
     };
 };
+
+export interface DebtProjection {
+    months: number;
+    totalInterest: number;
+    debtFreeDate: Date;
+    totalPaid: number;
+}
+
+/**
+ * Simulates debt payoff using a strict monthly budget and cascade effect.
+ */
+export function calculateDebtProjection(
+    debts: Commitment[],
+    cards: CreditCard[],
+    extraMonthly: number = 0,
+    withCascade: boolean = true
+): DebtProjection {
+    if (debts.length === 0) {
+        return { months: 0, totalInterest: 0, debtFreeDate: new Date(), totalPaid: 0 };
+    }
+
+    let totalInterest = 0;
+    let months = 0;
+    const now = new Date();
+
+    let simDebts = debts.map(d => {
+        const card = cards.find(c => c.id === d.cardId);
+        const startDate = typeof d.startDate === 'string' ? parseISO(d.startDate) : d.startDate;
+        return {
+            balance: d.totalAmount || 0,
+            annualRate: card?.interestRate || d.interestRate || 0,
+            minPayment: d.monthlyAmount || 0,
+            startDate: isValid(startDate) ? startDate : new Date()
+        };
+    });
+
+    // Strategy: Apply one-time extra payment at the start
+    if (extraMonthly > 0 && simDebts.length > 0) {
+        simDebts[0].balance = Math.max(0, simDebts[0].balance - extraMonthly);
+    }
+
+    // Every month we have a fixed capacity to pay
+    const monthlyBudget = simDebts.reduce((acc, d) => acc + d.minPayment, 0);
+
+    while (simDebts.some(d => d.balance > 0) && months < 600) {
+        months++;
+        let availableCash = monthlyBudget;
+
+        // 1. Accrue Interest for Active Debts
+        simDebts.forEach(d => {
+            if (d.balance > 0) {
+                const targetDate = new Date(now.getFullYear(), now.getMonth() + months - 1, 1);
+                const startMonthDate = startOfMonth(d.startDate);
+
+                if (!isBefore(targetDate, startMonthDate)) {
+                    const monthlyRate = (d.annualRate || 0) / 100 / 12;
+                    const interest = d.balance * monthlyRate;
+                    totalInterest += interest;
+                    d.balance += interest;
+                }
+            }
+        });
+
+        if (withCascade) {
+            // Cascade Logic: Apply budget to debts in priority order
+            for (let d of simDebts) {
+                if (d.balance > 0) {
+                    const targetDate = new Date(now.getFullYear(), now.getMonth() + months - 1, 1);
+                    const startMonthDate = startOfMonth(d.startDate);
+
+                    if (!isBefore(targetDate, startMonthDate)) {
+                        const payment = Math.min(d.balance, availableCash);
+                        d.balance -= payment;
+                        availableCash -= payment;
+                    }
+                }
+            }
+        } else {
+            // Linear Logic: Each debt gets its min payment
+            simDebts.forEach(d => {
+                const targetDate = new Date(now.getFullYear(), now.getMonth() + months - 1, 1);
+                const startMonthDate = startOfMonth(d.startDate);
+
+                if (d.balance > 0 && !isBefore(targetDate, startMonthDate)) {
+                    const payment = Math.min(d.balance, d.minPayment);
+                    d.balance -= payment;
+                }
+            });
+        }
+    }
+
+    const totalPrincipal = debts.reduce((acc, d) => acc + (d.totalAmount || 0), 0);
+    const date = new Date(now.getFullYear(), now.getMonth() + months, 1);
+
+    return {
+        months,
+        totalInterest,
+        totalPaid: totalPrincipal + totalInterest,
+        debtFreeDate: date
+    };
+}
+
+/**
+ * Calculates the date when the very last installment of all commitments ends,
+ * as per the "totalMonths" defined in each commitment.
+ */
+export function getLatestCommitmentEndDate(commitments: Commitment[]): Date | null {
+    if (commitments.length === 0) return null;
+
+    let latestDate: Date | null = null;
+
+    commitments.forEach(c => {
+        // We only care about debts and fixed costs that are NOT subscriptions
+        if (c.type === 'subscription') return;
+        if (!c.totalMonths || c.totalMonths <= 0) return;
+
+        const startDate = typeof c.startDate === 'string' ? parseISO(c.startDate) : c.startDate;
+        if (!isValid(startDate)) return;
+
+        const endDate = new Date(startDate);
+        // Match simulation: if 1 month duration starts in Jan, freedom starts in Feb
+        endDate.setMonth(endDate.getMonth() + c.totalMonths);
+
+        if (!latestDate || endDate > latestDate) {
+            latestDate = endDate;
+        }
+    });
+
+    return latestDate;
+}

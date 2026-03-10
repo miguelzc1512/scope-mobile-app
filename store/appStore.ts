@@ -53,6 +53,8 @@ interface AppState {
   persistCommitment: (commitment: Commitment) => Promise<void>;
   persistBucket: () => Promise<void>;
   deleteFromFirestore: (collectionName: string, id: string) => Promise<void>;
+  applyExtraPayment: (amount: number, strategy: 'snowball' | 'avalanche') => void;
+  removeExtraPayment: (commitmentId: string, paymentId: string) => void;
 }
 
 // Initial data is now empty to avoid mocks
@@ -137,6 +139,59 @@ export const useAppStore = create<AppState>()(
       deleteCard: (id) => {
         set((state) => ({ cards: state.cards.filter(c => c.id !== id) }));
         get().deleteFromFirestore('cards', id);
+      },
+      applyExtraPayment: (amount, strategy) => {
+        const { commitments, updateCommitment, cards } = get();
+        const debts = commitments.filter(c => c.type === 'debt' && c.active !== false);
+
+        if (debts.length === 0) return;
+
+        // Sorting logic consistent with planner.tsx
+        const sorted = [...debts].sort((a, b) => {
+          if (strategy === 'snowball') {
+            return (a.totalAmount || 0) - (b.totalAmount || 0);
+          } else {
+            const cardA = cards.find(c => c.id === a.cardId);
+            const cardB = cards.find(c => c.id === b.cardId);
+            const rateA = cardA?.interestRate || a.interestRate || 0;
+            const rateB = cardB?.interestRate || b.interestRate || 0;
+            return rateB - rateA;
+          }
+        });
+
+        const target = sorted[0];
+        const extraP = {
+          id: Date.now().toString(),
+          amount: amount,
+          date: new Date().toISOString()
+        };
+
+        const updatedCommitment = {
+          ...target,
+          totalAmount: Math.max(0, (target.totalAmount || 0) - amount),
+          paymentHistory: [...(target.paymentHistory || []), extraP],
+          totalAmountPaid: (target.totalAmountPaid || 0) + amount
+        };
+
+        updateCommitment(updatedCommitment);
+      },
+      removeExtraPayment: (commitmentId, paymentId) => {
+        const { commitments, updateCommitment } = get();
+        const target = commitments.find(c => c.id === commitmentId);
+
+        if (!target || !target.paymentHistory) return;
+
+        const paymentToRemove = target.paymentHistory.find(p => p.id === paymentId);
+        if (!paymentToRemove) return;
+
+        const updatedCommitment = {
+          ...target,
+          totalAmount: (target.totalAmount || 0) + paymentToRemove.amount,
+          paymentHistory: target.paymentHistory.filter(p => p.id !== paymentId),
+          totalAmountPaid: Math.max(0, (target.totalAmountPaid || 0) - paymentToRemove.amount)
+        };
+
+        updateCommitment(updatedCommitment);
       },
       groups: INITIAL_GROUPS,
       setGroups: (groups) => set({ groups }),
