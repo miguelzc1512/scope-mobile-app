@@ -25,7 +25,7 @@ const PLANS = [
             { label: 'Ingresos', free: '1', premium: '3' },
             { label: 'Tarjetas', free: '1', premium: '3' },
             { label: 'Buckets', free: '1', premium: '5' },
-            { label: 'Calendario', free: '1m', premium: '12m' },
+            { label: 'Calendario', free: '1m', premium: '6m' },
             { label: 'Estrategia', free: 'Nieve', premium: 'Ambas' },
             { label: 'Proyección', free: '6m', premium: '12m' },
             { label: 'Simulador', free: '❌', premium: '✅' }
@@ -43,7 +43,7 @@ const PLANS = [
             { label: 'Ingresos', free: '1', premium: '∞' },
             { label: 'Tarjetas', free: '1', premium: '∞' },
             { label: 'Buckets', free: '1', premium: '∞' },
-            { label: 'Calendario', free: '1m', premium: '∞' },
+            { label: 'Calendario', free: '1m', premium: '12m' },
             { label: 'Proyección', free: '6m', premium: '24m' },
             { label: 'Soporte', free: '❌', premium: '24/7' }
         ]

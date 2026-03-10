@@ -48,7 +48,7 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
     const [visible, setVisible] = React.useState(isOpen);
     const opacity = useSharedValue(0);
     const translateY = useSharedValue(SCREEN_HEIGHT);
-    const { colors: theme } = useTheme();
+    const { colors: theme, isDark } = useTheme();
 
     const internalClose = () => {
         if (isOpen) {
@@ -172,9 +172,9 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                                 {!hideHeader && (
                                     <View style={ms.iosHeader}>
                                         <View style={{ flex: 1 }}>
-                                            <Text style={[ms.title, { color: theme.textPrimary }]}>{title}</Text>
+                                            <Text style={[ms.title, { color: isDark ? theme.textPrimary : '#000000' }]}>{title}</Text>
                                             {description && (
-                                                <Text style={[ms.description, { color: theme.textSecondary }]}>{description}</Text>
+                                                <Text style={[ms.description, { color: isDark ? theme.textSecondary : '#000000' }]}>{description}</Text>
                                             )}
                                         </View>
                                         <Pressable

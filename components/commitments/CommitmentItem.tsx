@@ -84,17 +84,17 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
 
             {/* Left Column: Name & Category Info */}
             <View className="flex-1 pr-3 mt-1">
-                <Text style={{ color: colors.textPrimary }} className="font-bold text-[17px] mb-0.5" numberOfLines={1}>
+                <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="font-bold text-[17px] mb-0.5" numberOfLines={1}>
                     {commitment.name}
                 </Text>
                 {commitment.type === 'subscription' ? (
-                    <Text style={{ color: colors.textSecondary }} className="text-xs font-medium">Suscripción Fija</Text>
+                    <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-xs font-medium">Suscripción Fija</Text>
                 ) : isShared ? (
                     <Text className="text-xs text-emerald-500 font-bold uppercase tracking-widest" style={{ fontSize: 9 }}>Gasto Compartido</Text>
                 ) : (
                     <View className="flex-row items-center">
-                        <Text style={{ color: colors.textSecondary }} className="text-xs" numberOfLines={1}>
-                            {remainingMonths} meses restantes <Text className="font-bold">• Termina en {format(endsDate, "MMM yy", { locale: es })}</Text>
+                        <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-xs" numberOfLines={1}>
+                            {remainingMonths} meses restantes <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="font-bold">• Termina en {format(endsDate, "MMM yy", { locale: es })}</Text>
                         </Text>
                     </View>
                 )}
@@ -103,7 +103,7 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
             {/* Right Column: Amount & Details Indicator */}
             <View className={`flex-row items-center ${card || isShared ? 'mt-5' : 'mt-0'}`}>
                 <View className="items-end mr-3">
-                    <Text style={{ color: colors.textPrimary, marginBottom: 2 }} className="font-bold text-lg">
+                    <Text style={{ color: isDark ? colors.textPrimary : '#000000', marginBottom: 2 }} className="font-bold text-lg">
                         {formatCurrency(commitment.monthlyAmount)}
                     </Text>
 

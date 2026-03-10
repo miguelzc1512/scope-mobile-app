@@ -219,7 +219,7 @@ export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12,
                 isOpen={showPremiumModal}
                 onClose={() => setShowPremiumModal(false)}
                 featureName="Proyecciones a largo plazo"
-                message="Actualiza a Pro o Elite para ver proyecciones financieras a 6, 12 y 24 meses."
+                message="Actualiza a Pro o Elite para ver proyecciones financieras a 12 y 24 meses."
             />
         </View>
     );

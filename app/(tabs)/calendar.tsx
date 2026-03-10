@@ -1,19 +1,22 @@
 import * as React from 'react';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { View, Text, ScrollView, Platform, TouchableOpacity } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Calendar, LocaleConfig } from 'react-native-calendars';
-import { format } from 'date-fns';
+import { format, parseISO, getDate, differenceInDays, addMonths, endOfMonth, isAfter, startOfMonth, isSameMonth } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { CommitmentItem } from '../../components/commitments/CommitmentItem';
 import { CommitmentDetailModal } from '../../components/commitments/CommitmentDetailModal';
-import { Card, CardContent } from '../../components/ui/Card';
-import { Plus, Eye, EyeOff, AlertCircle, CheckCircle2, TrendingDown, TrendingUp } from 'lucide-react-native';
+import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
+import { Card } from '../../components/ui/Card';
+import { Eye, EyeOff, Lock, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
+import { PLAN_LIMITS } from '../../utils/planLimits';
 import type { Commitment } from '../../types';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
+import { getCommitmentsForDate, getMonthHeatmapData, getHeatmapColor, getProximityColor, getNextExpenseDate } from '../../utils/calendarHelpers';
 
 // Configuración de idioma para el calendario
 LocaleConfig.locales['es'] = {
@@ -25,80 +28,185 @@ LocaleConfig.locales['es'] = {
 };
 LocaleConfig.defaultLocale = 'es';
 
-// Mocks removed
-
 export default function CalendarScreen() {
-    const { isGhostMode, toggleGhostMode, commitments, incomes, cards } = useAppStore();
+    const { isGhostMode, toggleGhostMode, commitments, cards, incomes, currentPlan } = useAppStore();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
-    const today = format(new Date(), 'yyyy-MM-dd');
-    const [selectedDate, setSelectedDate] = useState(today);
+
+    const planLimit = PLAN_LIMITS[currentPlan]?.timelineMonths || 1;
+    const maxDate = useMemo(() => {
+        const d = endOfMonth(addMonths(new Date(), planLimit - 1));
+        return format(d, 'yyyy-MM-dd');
+    }, [planLimit]);
+
+    const minDate = useMemo(() => {
+        // We allow some history? Let's say 2 months back just to be safe, or just today.
+        // Usually, users want to see previous months. Let's not restrict the past, only the future.
+        return undefined;
+    }, []);
+
+    // We use a memoized today string to avoid unnecessary recalculations
+    const todayStr = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
+    const [selectedDate, setSelectedDate] = useState(todayStr);
+    const [currentMonth, setCurrentMonth] = useState(new Date());
     const [selectedCommitment, setSelectedCommitment] = useState<Commitment | null>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
+    const [showPremiumModal, setShowPremiumModal] = useState(false);
 
     const handleItemClick = (item: Commitment) => {
         setSelectedCommitment(item);
         setShowDetailModal(true);
     };
 
-    // Calculate events for the marked dates
-    const markedDates: any = {
-        [selectedDate]: {
-            selected: true,
-            selectedColor: colors.textPrimary,
-            selectedTextColor: colors.background,
-            customStyles: {
-                text: { fontWeight: '900' }
+    // Calculate heatmap data for the current visible month
+    const heatmapData = useMemo(() => {
+        return getMonthHeatmapData(
+            currentMonth.getFullYear(),
+            currentMonth.getMonth(),
+            commitments
+        );
+    }, [currentMonth, commitments]);
+
+    // Build marked dates for the calendar
+    const markedDates = useMemo(() => {
+        const marked: any = {};
+        const year = currentMonth.getFullYear();
+        const month = currentMonth.getMonth();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+
+        const expenseDays = Object.keys(heatmapData).sort();
+
+        // 1. Heatmap with Proximity Gradient
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+            const expense = heatmapData[dateStr] || 0;
+
+            let bgColor = 'rgba(34, 197, 94, 0.15)'; // Default green
+            let textColor = colors.textPrimary;
+
+            if (expense > 0) {
+                // RED Heatmap for ACTUAL expense days
+                bgColor = getHeatmapColor(expense);
+                textColor = expense >= 1000 ? colors.background : colors.textPrimary;
+            } else {
+                // Determine proximity (including next months)
+                const nextExpenseDate = getNextExpenseDate(parseISO(dateStr), commitments);
+                if (nextExpenseDate) {
+                    const diff = differenceInDays(nextExpenseDate, parseISO(dateStr));
+                    bgColor = getProximityColor(diff, 7);
+                }
             }
-        },
+
+            marked[dateStr] = {
+                // Pass custom info for the dayComponent
+                customData: {
+                    backgroundColor: bgColor,
+                    textColor: textColor,
+                    isToday: dateStr === todayStr,
+                    isSelected: dateStr === selectedDate,
+                }
+            };
+        }
+
+        // 2. Cycle Dots (Cutoff and Due)
+        cards.forEach(card => {
+            if (card.cutoffDay) {
+                const day = Math.min(card.cutoffDay, daysInMonth);
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                if (!marked[dateStr]) marked[dateStr] = { customData: {} };
+                if (!marked[dateStr].customData.dots) marked[dateStr].customData.dots = [];
+                marked[dateStr].customData.dots.push('#10B981'); // Green Cutoff
+            }
+            if (card.paymentDueDay) {
+                const day = Math.min(card.paymentDueDay, daysInMonth);
+                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                if (!marked[dateStr]) marked[dateStr] = { customData: {} };
+                if (!marked[dateStr].customData.dots) marked[dateStr].customData.dots = [];
+                marked[dateStr].customData.dots.push('#F59E0B'); // Amber Due
+            }
+        });
+
+        return marked;
+    }, [heatmapData, selectedDate, todayStr, colors, currentMonth, cards]);
+
+    // Custom Day Component to handle "HOY" and visible dots
+    const renderCustomDay = ({ date, state, marking }: any) => {
+        const data = marking?.customData || {};
+        const isSelected = data.isSelected;
+        const isToday = data.isToday;
+        const isDisabled = state === 'disabled';
+
+        return (
+            <TouchableOpacity
+                onPress={() => setSelectedDate(date.dateString)}
+                style={{
+                    backgroundColor: data.backgroundColor || 'transparent',
+                    borderRadius: 8,
+                    width: 36,
+                    height: 36,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    opacity: isDisabled ? 0.3 : 1,
+                    borderWidth: isSelected ? 2 : 0,
+                    borderColor: colors.textPrimary,
+                }}
+            >
+                <Text
+                    style={{
+                        color: isDark ? '#FFFFFF' : '#000000',
+                        fontSize: isToday ? 10 : 14,
+                        fontWeight: (isSelected || isToday) ? 'bold' : 'normal',
+                        textDecorationLine: 'none'
+                    }}
+                >
+                    {isToday ? 'HOY' : date.day}
+                </Text>
+
+                {/* Dots */}
+                <View style={{ flexDirection: 'row', position: 'absolute', bottom: 4 }}>
+                    {data.dots?.map((dotColor: string, i: number) => (
+                        <View
+                            key={i}
+                            style={{
+                                width: 4,
+                                height: 4,
+                                borderRadius: 2,
+                                backgroundColor: dotColor,
+                                marginHorizontal: 1
+                            }}
+                        />
+                    ))}
+                </View>
+            </TouchableOpacity>
+        );
     };
 
-    // Process commitments into calendar events
-    const commitmentEvents = commitments.map(c => ({
-        ...c,
-        date: format(new Date(c.startDate), 'yyyy-MM-dd')
-    }));
+    // Get items for selected day
+    const dayDebts = useMemo(() => {
+        return getCommitmentsForDate(parseISO(selectedDate + 'T12:00:00'), commitments);
+    }, [selectedDate, commitments]);
 
-    // For simplicity, we'll just mark the start date of commitments. 
-    // A more advanced calendar would project weekly/monthly payments.
-    commitmentEvents.forEach(evt => {
-        if (!markedDates[evt.date]) markedDates[evt.date] = { dots: [] };
-        if (!markedDates[evt.date].dots) markedDates[evt.date].dots = [];
-        markedDates[evt.date].dots.push({ key: `debt-${evt.id}`, color: evt.type === 'subscription' ? '#3B82F6' : '#f43f5e' });
-        markedDates[evt.date].marked = true;
-    });
+    // Card Cycle Events
+    const cardEvents = useMemo(() => {
+        const d = getDate(parseISO(selectedDate + 'T12:00:00'));
+        const events: any[] = [];
+        cards.forEach(card => {
+            if (card.cutoffDay === d) events.push({ type: 'corte', card: card.alias });
+            if (card.paymentDueDay === d) events.push({ type: 'pago', card: card.alias });
+        });
+        return events;
+    }, [selectedDate, cards]);
 
-    // Obtener transacciones del día seleccionado
-    const dayDebts = commitmentEvents.filter(evt => evt.date === selectedDate);
+    const dailyBalance = useMemo(() => {
+        return -dayDebts.reduce((sum, c) => sum + c.monthlyAmount, 0);
+    }, [dayDebts]);
 
-    // Balance local based on selected day
-    const dailyBalance = - dayDebts.reduce((acc, d) => acc + d.monthlyAmount, 0);
-    const accumulatedBalance = 0; // Placeholder for real balance calculation
-
-    // Estilo para Hoy (más negritas, subrayado con padding)
-    const todayStyle = {
-        fontWeight: '900',
-        color: today === selectedDate ? colors.background : colors.textPrimary,
-        borderBottomWidth: 3,
-        borderBottomColor: today === selectedDate ? colors.background : colors.textPrimary,
-        paddingBottom: 2,
-    };
-
-    // Aplicar estilo de hoy
-    if (markedDates[today]) {
-        markedDates[today].customStyles.text = todayStyle;
-    } else {
-        markedDates[today] = {
-            customStyles: {
-                text: todayStyle
-            }
-        };
-    }
-    // Heatmap and Dot logic removed for simplification in this step, focusing on real data
+    const monthlyImpact = useMemo(() => {
+        return -Object.values(heatmapData).reduce((sum, val) => sum + val, 0);
+    }, [heatmapData]);
 
     return (
         <View style={{ backgroundColor: colors.background }} className="flex-1">
-            {/* Standard LiquidGlass Header */}
             <View
                 style={{ paddingTop: Platform.OS === 'android' ? 32 : insets.top }}
                 className="absolute top-0 left-0 right-0 z-10 flex-row items-center justify-between px-4 pb-4"
@@ -109,7 +217,7 @@ export default function CalendarScreen() {
                     borderRadius={32}
                     className="flex-row items-center px-8 h-[64px]"
                 >
-                    <Text style={{ color: colors.textPrimary }} className="text-2xl font-extrabold tracking-tight">Calendario</Text>
+                    <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-2xl font-extrabold tracking-tight">Calendario</Text>
                 </LiquidGlass>
 
                 <LiquidGlass
@@ -137,59 +245,131 @@ export default function CalendarScreen() {
                         theme={{
                             backgroundColor: 'transparent',
                             calendarBackground: 'transparent',
-                            textSectionTitleColor: colors.textSecondary,
-                            selectedDayBackgroundColor: colors.textPrimary,
-                            selectedDayTextColor: colors.background,
-                            dayTextColor: colors.textPrimary,
-                            textDisabledColor: colors.textMuted,
-                            dotColor: colors.textPrimary,
-                            monthTextColor: colors.textPrimary,
+                            textSectionTitleColor: isDark ? colors.textSecondary : '#000000',
+                            monthTextColor: isDark ? colors.textPrimary : '#000000',
                             textMonthFontWeight: 'bold',
                             textMonthFontSize: 18,
-                            arrowColor: colors.textSecondary,
+                            arrowColor: isDark ? colors.textSecondary : '#000000',
+                            dayTextColor: isDark ? '#FFFFFF' : '#000000',
+                            textDisabledColor: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)',
                         }}
-                        onDayPress={day => setSelectedDate(day.dateString)}
+                        renderHeader={(date) => {
+                            const monthYear = format(date, 'MMMM yyyy', { locale: es });
+                            const isCurrentActualMonth = isSameMonth(date, new Date());
+
+                            return (
+                                <View style={{
+                                    backgroundColor: isCurrentActualMonth
+                                        ? (isDark ? 'rgba(255, 255, 255, 0.15)' : 'rgba(0, 0, 0, 0.1)')
+                                        : 'transparent',
+                                    paddingHorizontal: 16,
+                                    paddingVertical: 6,
+                                    borderRadius: 20,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    marginTop: 5
+                                }}>
+                                    <Text style={{
+                                        color: isDark ? colors.textPrimary : '#000000',
+                                        fontSize: 18,
+                                        fontWeight: 'bold',
+                                        textTransform: 'capitalize'
+                                    }}>
+                                        {monthYear}
+                                    </Text>
+                                </View>
+                            );
+                        }}
+                        renderArrow={(direction) => {
+                            if (direction === 'right') {
+                                const nextMonth = addMonths(currentMonth, 1);
+                                const isAtLimit = isAfter(startOfMonth(nextMonth), parseISO(maxDate));
+                                if (isAtLimit && currentPlan === 'Elite') {
+                                    return <View style={{ width: 24 }} />;
+                                }
+                                return <ChevronRight color={isDark ? colors.textSecondary : '#000000'} size={24} />;
+                            }
+                            return <ChevronLeft color={isDark ? colors.textSecondary : '#000000'} size={24} />;
+                        }}
+                        onDayPress={day => {
+                            // Enforce date limit for clicks too
+                            if (isAfter(parseISO(day.dateString), parseISO(maxDate))) {
+                                if (currentPlan !== 'Elite') {
+                                    setShowPremiumModal(true);
+                                }
+                                return;
+                            }
+                            setSelectedDate(day.dateString);
+                        }}
+                        onMonthChange={month => setCurrentMonth(new Date(month.year, month.month - 1, 1))}
                         markedDates={markedDates}
-                        markingType={'custom'}
+                        dayComponent={renderCustomDay}
+                        maxDate={maxDate}
+                        onPressArrowRight={(addMonth) => {
+                            const nextMonth = addMonths(currentMonth, 1);
+                            if (isAfter(startOfMonth(nextMonth), parseISO(maxDate))) {
+                                if (currentPlan !== 'Elite') {
+                                    setShowPremiumModal(true);
+                                }
+                            } else {
+                                addMonth();
+                            }
+                        }}
                     />
                 </Card>
 
-                {/* Day Summary */}
                 <View className="mb-6">
-                    <Text style={{ color: colors.textPrimary }} className="text-[10px] font-bold uppercase tracking-[2px] mb-4">
-                        {format(new Date(selectedDate), "EEEE d 'de' MMMM", { locale: es })}
+                    <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-[10px] font-bold uppercase tracking-[2px] mb-4">
+                        {format(parseISO(selectedDate + 'T12:00:00'), "EEEE d 'de' MMMM", { locale: es })}
                     </Text>
+
+                    {cardEvents.length > 0 && (
+                        <View className="flex-row flex-wrap gap-2 mb-4">
+                            {cardEvents.map((ev, i) => (
+                                <View key={i} style={{ backgroundColor: ev.type === 'corte' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(245, 158, 11, 0.1)', borderColor: ev.type === 'corte' ? '#10B981' : '#F59E0B' }} className="px-3 py-1 rounded-full border">
+                                    <Text style={{ color: ev.type === 'corte' ? '#10B981' : '#F59E0B' }} className="text-[8px] font-bold uppercase">
+                                        {ev.type === 'corte' ? 'Fecha de Corte' : 'Fecha de Pago'} - {ev.card}
+                                    </Text>
+                                </View>
+                            ))}
+                        </View>
+                    )}
 
                     <View className="flex-row gap-4 mb-4">
                         <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="flex-1 p-4 rounded-2xl border">
-                            <Text style={{ color: colors.textPrimary }} className="text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
-                            <Text style={{ color: dailyBalance > 0 ? '#10B981' : dailyBalance < 0 ? '#F43F5E' : colors.textPrimary }} className="text-xl font-bold">
+                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-[8px] font-bold uppercase mb-1">Carga del Día</Text>
+                            <Text style={{ color: dailyBalance > 0 ? '#10B981' : dailyBalance < 0 ? '#F43F5E' : (isDark ? colors.textPrimary : '#000000') }} className="text-xl font-bold">
                                 {isGhostMode ? '••••' : formatCurrency(dailyBalance)}
                             </Text>
                         </View>
                         <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="flex-1 p-4 rounded-2xl border">
-                            <Text style={{ color: colors.textPrimary }} className="text-[8px] font-bold uppercase mb-1">Proyección</Text>
-                            <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
-                                {isGhostMode ? '••••' : formatCurrency(accumulatedBalance + dailyBalance)}
+                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-[8px] font-bold uppercase mb-1">Carga del Mes</Text>
+                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-xl font-bold">
+                                {isGhostMode ? '••••' : formatCurrency(monthlyImpact)}
                             </Text>
                         </View>
                     </View>
 
-                    {/* Events List */}
                     <View className="gap-3">
                         {dayDebts.map((item: any) => (
                             <CommitmentItem
-                                key={item.id}
+                                key={`${item.id}-${selectedDate}`}
                                 commitment={item}
                                 card={cards.find(c => c.id === item.cardId)}
                                 onClick={() => handleItemClick(item)}
                             />
                         ))}
+                        <PremiumFeatureModal
+                            isOpen={showPremiumModal}
+                            onClose={() => setShowPremiumModal(false)}
+                            featureName="Calendario Proyectado"
+                            message={`Tu plan actual (${currentPlan}) permite ver hasta ${planLimit} mes(es) de proyección. Actualiza tu plan para ver el impacto financiero a largo plazo.`}
+                        />
                     </View>
 
-                    {dayDebts.length === 0 && (
+                    {dayDebts.length === 0 && cardEvents.length === 0 && (
                         <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderStyle: 'solid' }} className="py-10 rounded-2xl items-center border">
-                            <Text style={{ color: colors.textPrimary }} className="font-bold uppercase text-[10px] tracking-widest">No hay eventos para este día</Text>
+                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="font-bold uppercase text-[10px] tracking-widest">No hay eventos para este día</Text>
                         </View>
                     )}
                 </View>

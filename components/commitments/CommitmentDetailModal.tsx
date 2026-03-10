@@ -84,8 +84,8 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                             <CardIcon size={32} color={colors.textPrimary} />
                         )}
                     </View>
-                    <Text style={{ color: colors.textPrimary }} className="text-2xl font-bold text-center">{commitment.name}</Text>
-                    <Text style={{ color: colors.textSecondary }} className="font-medium uppercase tracking-widest text-xs mt-1">
+                    <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-2xl font-bold text-center">{commitment.name}</Text>
+                    <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="font-medium uppercase tracking-widest text-xs mt-1">
                         {commitment.type === 'subscription' ? 'Suscripción Mensual' : 'Meses sin Intereses'}
                     </Text>
                 </View>
@@ -94,8 +94,8 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                 <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="rounded-3xl p-6 border">
                     <View className="flex-row justify-between items-center mb-6">
                         <View>
-                            <Text style={{ color: colors.textSecondary }} className="text-xs font-bold uppercase tracking-widest mb-1">Pago Mensual</Text>
-                            <Text style={{ color: colors.textPrimary }} className="text-4xl font-bold">
+                            <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-xs font-bold uppercase tracking-widest mb-1">Pago Mensual</Text>
+                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-4xl font-bold">
                                 ${commitment.monthlyAmount.toLocaleString('es-MX', { minimumFractionDigits: 2 })}
                             </Text>
                         </View>
@@ -133,16 +133,16 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                 <View className="flex-row flex-wrap">
                     <View className="w-1/2 p-2">
                         <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="p-4 rounded-2xl border">
-                            <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase mb-1">Iniciado</Text>
-                            <Text style={{ color: colors.textPrimary }} className="text-sm font-bold">
+                            <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-[10px] font-bold uppercase mb-1">Iniciado</Text>
+                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-sm font-bold">
                                 {format(start, "dd MMM yyyy", { locale: es })}
                             </Text>
                         </View>
                     </View>
                     <View className="w-1/2 p-2">
                         <View style={{ backgroundColor: colors.surface, borderColor: colors.border }} className="p-4 rounded-2xl border">
-                            <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold uppercase mb-1">Finaliza</Text>
-                            <Text style={{ color: colors.textPrimary }} className="text-sm font-bold">
+                            <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-[10px] font-bold uppercase mb-1">Finaliza</Text>
+                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-sm font-bold">
                                 {commitment.type === 'subscription' ? '---' : format(endsDate, "dd MMM yyyy", { locale: es })}
                             </Text>
                         </View>
@@ -199,8 +199,8 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                         label="Editar"
                         onPress={() => onEdit(commitment)}
                     >
-                        <Pencil size={20} color={colors.textPrimary} style={{ marginRight: 8 }} />
-                        <Text style={{ color: colors.textPrimary }} className="font-bold">Editar</Text>
+                        <Pencil size={20} color={isDark ? colors.textPrimary : '#000000'} style={{ marginRight: 8 }} />
+                        <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="font-bold">Editar</Text>
                     </Button>
                 </View>
             </ScrollView>
