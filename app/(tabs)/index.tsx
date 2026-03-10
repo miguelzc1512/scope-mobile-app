@@ -238,7 +238,7 @@ export default function DashboardScreen() {
                         <FinancialFreedomChart
                             commitments={commitments as any}
                             monthlyIncome={totalIncome}
-                            months={12}
+                            months={chartPeriod}
                             onPeriodChange={setChartPeriod}
                         />
                     </Card>

@@ -39,11 +39,13 @@ const asyncStoragePersister = createAsyncStoragePersister({
 
 import { useAppStore } from '../store/appStore';
 import AuthScreen from './auth';
+import { SubscriptionPlanModal } from '../components/settings/SubscriptionPlanModal';
 
 /** Inner layout that consumes the theme context and auth state */
 function ThemedLayout() {
     const { isDark } = useTheme();
     const isAuthenticated = useAppStore(state => state.isAuthenticated);
+    const { isSubscriptionModalOpen, setSubscriptionModalOpen } = useAppStore();
 
     if (!isAuthenticated) {
         return <AuthScreen />;
@@ -58,6 +60,10 @@ function ThemedLayout() {
                         <Stack.Screen name="groups/[id]" options={{ presentation: 'modal' }} />
                         <Stack.Screen name="+not-found" />
                     </Stack>
+                    <SubscriptionPlanModal
+                        isOpen={isSubscriptionModalOpen}
+                        onClose={() => setSubscriptionModalOpen(false)}
+                    />
                 </QueryClientProvider>
             </NavigationThemeProvider>
         </View>

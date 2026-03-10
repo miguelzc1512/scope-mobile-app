@@ -8,7 +8,7 @@ export interface CreditCard {
     cutoffDay?: number;
     paymentDueDay?: number;
     expiryDate?: string;
-    limit?: number;
+    creditLimit?: number;
     used?: number;
     interestRate?: number;
 }

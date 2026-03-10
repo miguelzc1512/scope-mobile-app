@@ -20,7 +20,6 @@ import Animated, {
     useAnimatedStyle,
     withTiming,
     withSpring,
-    Easing,
     runOnJS
 } from 'react-native-reanimated';
 
@@ -34,6 +33,7 @@ interface ModalProps {
     children: React.ReactNode;
     backgroundColor?: string;
     hideHeader?: boolean;
+    onFullyClosed?: () => void;
 }
 
 const SPRING_CONFIG = {
@@ -42,23 +42,18 @@ const SPRING_CONFIG = {
     mass: 0.8,
 };
 
-export function Modal({ isOpen, onClose, title, description, children, backgroundColor, hideHeader }: ModalProps) {
+export function Modal({ isOpen, onClose, title, description, children, backgroundColor, hideHeader, onFullyClosed }: ModalProps) {
     const contextInsets = React.useContext(SafeAreaInsetsContext);
-    // Surgical fix: Use context directly to avoid hook throwing if provider is missing
     const insets = contextInsets || { top: 0, bottom: 0, left: 0, right: 0 };
     const [visible, setVisible] = React.useState(isOpen);
     const opacity = useSharedValue(0);
     const translateY = useSharedValue(SCREEN_HEIGHT);
-    const { isDark, colors: theme } = useTheme();
+    const { colors: theme } = useTheme();
 
     const internalClose = () => {
-        opacity.value = withTiming(0, { duration: 250 });
-        translateY.value = withSpring(SCREEN_HEIGHT, SPRING_CONFIG, (finished) => {
-            if (finished) {
-                runOnJS(setVisible)(false);
-                runOnJS(onClose)();
-            }
-        });
+        if (isOpen) {
+            onClose();
+        }
     };
 
     useEffect(() => {
@@ -67,39 +62,46 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
             opacity.value = withTiming(1, { duration: 300 });
             translateY.value = withSpring(0, SPRING_CONFIG);
         } else {
-            opacity.value = withTiming(0, { duration: 250 });
-            translateY.value = withSpring(SCREEN_HEIGHT, SPRING_CONFIG, (finished) => {
-                if (finished) {
-                    runOnJS(setVisible)(false);
-                }
-            });
+            if (visible) {
+                translateY.value = withSpring(SCREEN_HEIGHT, SPRING_CONFIG);
+                opacity.value = withTiming(0, { duration: 250 }, (finished) => {
+                    if (finished) {
+                        runOnJS(setVisible)(false);
+                        if (Platform.OS !== 'ios' && onFullyClosed) {
+                            runOnJS(onFullyClosed)();
+                        }
+                    }
+                });
+            }
         }
     }, [isOpen]);
 
-    // Pan Responder for swipe to close gesture
-    const [hasThresholdHapticThrown, setHasThresholdHapticThrown] = useState(false);
+    const scrollOffset = useRef(0);
+    const hasThresholdHapticThrown = useRef(false);
 
     const panResponder = useRef(
         PanResponder.create({
-            onStartShouldSetPanResponder: () => true,
+            onStartShouldSetPanResponder: () => false,
             onMoveShouldSetPanResponder: (evt, gestureState) => {
-                return Math.abs(gestureState.dy) > 5;
+                const isPullingDown = gestureState.dy > 5;
+                const isAtTop = scrollOffset.current <= 0;
+                const isHeaderDrag = evt.nativeEvent.locationY < 80;
+
+                return isPullingDown && (isAtTop || isHeaderDrag);
             },
             onPanResponderMove: (evt, gestureState) => {
                 if (gestureState.dy > 0) {
                     translateY.value = gestureState.dy;
 
-                    // Throttle haptic feedback when crossing the threshold
-                    if (gestureState.dy > 100 && !hasThresholdHapticThrown) {
-                        Haptics.selectionAsync();
-                        setHasThresholdHapticThrown(true);
-                    } else if (gestureState.dy <= 100 && hasThresholdHapticThrown) {
-                        setHasThresholdHapticThrown(false);
+                    if (gestureState.dy > 100 && !hasThresholdHapticThrown.current) {
+                        hasThresholdHapticThrown.current = true;
+                    } else if (gestureState.dy <= 100 && hasThresholdHapticThrown.current) {
+                        hasThresholdHapticThrown.current = false;
                     }
                 }
             },
             onPanResponderRelease: (evt, gestureState) => {
-                setHasThresholdHapticThrown(false);
+                hasThresholdHapticThrown.current = false;
                 if (gestureState.dy > 100 || gestureState.vy > 1.2) {
                     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
                     internalClose();
@@ -118,8 +120,6 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
         transform: [{ translateY: translateY.value }],
     }));
 
-    if (!visible) return null;
-
     return (
         <RNModal
             visible={visible}
@@ -127,14 +127,13 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
             animationType="none"
             onRequestClose={internalClose}
             statusBarTranslucent
+            onDismiss={Platform.OS === 'ios' ? onFullyClosed : undefined}
         >
             <View style={ms.wrapper}>
-                {/* 1. Backdrop */}
                 <Animated.View style={[ms.backdrop, backdropStyle]}>
                     <Pressable style={ms.backdropPressable} onPress={internalClose} />
                 </Animated.View>
 
-                {/* 2. Foreground */}
                 <View
                     style={[ms.foreground, { paddingTop: insets.top + 15 }]}
                     pointerEvents="box-none"
@@ -150,7 +149,6 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                             { backgroundColor: theme.surface },
                             backgroundColor ? { backgroundColor } : null
                         ]}>
-                            {/* Background filler to hide dark backdrop during keyboard animation */}
                             <View
                                 style={{
                                     position: 'absolute',
@@ -162,9 +160,7 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                                 }}
                             />
 
-                            {/* Header Group (Expanded Drag Area) */}
                             <View {...panResponder.panHandlers}>
-                                {/* Grabber Area (Draggable) */}
                                 <View style={ms.grabberContainer}>
                                     <View style={[
                                         ms.grabber,
@@ -197,13 +193,16 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                                 )}
                             </View>
 
-                            {/* Scrollable Body */}
                             <ScrollView
                                 style={ms.scrollView}
                                 contentContainerStyle={ms.scrollContent}
                                 showsVerticalScrollIndicator={false}
                                 keyboardShouldPersistTaps="handled"
-                                bounces={false}
+                                bounces={true}
+                                onScroll={(e) => {
+                                    scrollOffset.current = e.nativeEvent.contentOffset.y;
+                                }}
+                                scrollEventThrottle={16}
                             >
                                 {children}
                             </ScrollView>

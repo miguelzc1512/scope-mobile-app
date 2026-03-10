@@ -141,6 +141,7 @@ export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12,
 
             <View className="w-full h-[220px]">
                 <CartesianChart
+                    key={`chart-${projectionMonths}`}
                     data={data}
                     xKey="name"
                     yKeys={["Free", "Debts", "Subscriptions"]}
@@ -217,8 +218,8 @@ export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12,
             <PremiumFeatureModal
                 isOpen={showPremiumModal}
                 onClose={() => setShowPremiumModal(false)}
-                featureName={premiumFeature.name}
-                limitValue={premiumFeature.limit}
+                featureName="Proyecciones a largo plazo"
+                message="Actualiza a Pro o Elite para ver proyecciones financieras a 6, 12 y 24 meses."
             />
         </View>
     );

@@ -23,7 +23,6 @@ import { auth } from '../../services/firebase/firebase';
 import { signOut } from 'firebase/auth';
 
 import { IncomeManagerModal } from './IncomeManagerModal';
-import { SubscriptionPlanModal } from './SubscriptionPlanModal';
 import { formatCurrency } from '../../utils/currency';
 
 interface UserSettingsModalProps {
@@ -38,15 +37,27 @@ const THEME_OPTIONS: { key: ThemePreference; label: string; icon: typeof Sun }[]
 ];
 
 export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
-    const { user, isGhostMode, toggleGhostMode, language, setLanguage, incomes, currentPlan, logout } = useAppStore();
+    const { user, isGhostMode, toggleGhostMode, language, setLanguage, incomes, currentPlan, logout, setSubscriptionModalOpen } = useAppStore();
     const { preference, setPreference, colors, isDark } = useTheme();
     const [isIncomeModalOpen, setIsIncomeModalOpen] = React.useState(false);
-    const [isSubscriptionModalOpen, setIsSubscriptionModalOpen] = React.useState(false);
+    const [wantsToViewPlans, setWantsToViewPlans] = React.useState(false);
+
+    const handleViewPlans = () => {
+        setWantsToViewPlans(true);
+        onClose();
+    };
+
+    const handleFullyClosed = () => {
+        if (wantsToViewPlans) {
+            setSubscriptionModalOpen(true);
+            setWantsToViewPlans(false);
+        }
+    };
 
     const totalIncome = React.useMemo(() => getTotalIncome(incomes), [incomes]);
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Configuración">
+        <Modal isOpen={isOpen} onClose={onClose} title="Configuración" onFullyClosed={handleFullyClosed}>
             <ScrollView className="space-y-6" showsVerticalScrollIndicator={false}>
 
                 {/* User Info Section */}
@@ -91,7 +102,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                         <TouchableOpacity
                             className="flex-row items-center justify-between p-4"
                             style={{ borderTopWidth: 1, borderTopColor: colors.border }}
-                            onPress={() => setIsSubscriptionModalOpen(true)}
+                            onPress={handleViewPlans}
                         >
                             <View className="flex-row items-center">
                                 <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-xl mr-3">
@@ -232,11 +243,6 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
             <IncomeManagerModal
                 isOpen={isIncomeModalOpen}
                 onClose={() => setIsIncomeModalOpen(false)}
-            />
-
-            <SubscriptionPlanModal
-                isOpen={isSubscriptionModalOpen}
-                onClose={() => setIsSubscriptionModalOpen(false)}
             />
         </Modal>
     );

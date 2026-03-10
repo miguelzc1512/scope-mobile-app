@@ -17,6 +17,7 @@ import { PLAN_LIMITS } from '../../utils/planLimits';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
+import { calculateCardUsed } from '../../utils/cardHelpers';
 import type { CreditCard, Commitment } from '../../types';
 import { CommitmentItem } from '../commitments/CommitmentItem';
 import { CommitmentDetailModal } from '../commitments/CommitmentDetailModal';
@@ -33,6 +34,7 @@ interface CardDetailModalProps {
     onEditCommitment?: (commitment: Commitment) => void;
     onAddCommitment?: (cardId: string) => void;
     onAddSubscription?: (cardId: string) => void;
+    onFullyClosed?: () => void;
 }
 
 export function CardDetailModal({
@@ -44,7 +46,8 @@ export function CardDetailModal({
     onEdit,
     onEditCommitment,
     onAddCommitment,
-    onAddSubscription
+    onAddSubscription,
+    onFullyClosed
 }: CardDetailModalProps) {
     const { colors, isDark } = useTheme();
     const { isGhostMode, currentPlan } = useAppStore();
@@ -57,10 +60,10 @@ export function CardDetailModal({
 
     if (!card) return null;
 
-    const totalUsed = card.used || 0;
-    const limit = card.limit || 1;
-    const utilization = (totalUsed / limit) * 100;
-    const available = limit - totalUsed;
+    const totalUsed = calculateCardUsed(commitments);
+    const creditLimit = card.creditLimit || 1;
+    const utilization = (totalUsed / creditLimit) * 100;
+    const available = creditLimit - totalUsed;
 
     // Logic to filter commitments for the SELECTED month (Web Parity)
     const filteredCommitments = commitments.filter(c => {
@@ -86,7 +89,12 @@ export function CardDetailModal({
     };
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Detalle de Tarjeta">
+        <Modal
+            isOpen={isOpen}
+            onClose={onClose}
+            onFullyClosed={onFullyClosed}
+            title="Detalle de Tarjeta"
+        >
             <ScrollView className="space-y-6" showsVerticalScrollIndicator={false}>
 
                 {/* Card Header Info */}
@@ -123,7 +131,7 @@ export function CardDetailModal({
                         </View>
                         <View className="items-end">
                             <Text style={{ color: colors.textMuted }} className="text-[8px] font-bold uppercase tracking-widest mb-1">Límite Total</Text>
-                            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold">{isGhostMode ? '••••' : formatCurrency(limit)}</Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-lg font-bold">{isGhostMode ? '••••' : formatCurrency(creditLimit)}</Text>
                         </View>
                     </View>
 

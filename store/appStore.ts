@@ -26,6 +26,8 @@ interface AppState {
   deleteIncome: (id: string) => void;
   currentPlan: 'Gratis' | 'Pro' | 'Elite';
   setCurrentPlan: (plan: 'Gratis' | 'Pro' | 'Elite') => void;
+  isSubscriptionModalOpen: boolean;
+  setSubscriptionModalOpen: (open: boolean) => void;
   commitments: Commitment[];
   addCommitment: (commitment: Commitment) => void;
   updateCommitment: (commitment: Commitment) => void;
@@ -85,6 +87,8 @@ export const useAppStore = create<AppState>()(
       },
       currentPlan: 'Gratis', // Restricted by default
       setCurrentPlan: (plan) => set({ currentPlan: plan }),
+      isSubscriptionModalOpen: false,
+      setSubscriptionModalOpen: (open) => set({ isSubscriptionModalOpen: open }),
       commitments: INITIAL_COMMITMENTS,
       addCommitment: (commitment) => {
         const id = commitment.id || Date.now().toString();

@@ -44,7 +44,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
     const [paymentDueDay, setPaymentDueDay] = useState('');
     const [expiryDate, setExpiryDate] = useState('');
     const [interestRate, setInterestRate] = useState('');
-    const [limit, setLimit] = useState('');
+    const [creditLimit, setCreditLimit] = useState('');
     const [errors, setErrors] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(false);
 
@@ -58,7 +58,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
             setPaymentDueDay(initialData.paymentDueDay ? initialData.paymentDueDay.toString() : '');
             setExpiryDate(initialData.expiryDate || '');
             setInterestRate(initialData.interestRate ? initialData.interestRate.toString() : '');
-            setLimit(initialData.limit ? initialData.limit.toString() : '');
+            setCreditLimit(initialData.creditLimit ? initialData.creditLimit.toString() : '');
         } else {
             handleReset();
         }
@@ -73,7 +73,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
         setPaymentDueDay('');
         setExpiryDate('');
         setInterestRate('');
-        setLimit('');
+        setCreditLimit('');
         setErrors({});
     };
 
@@ -129,7 +129,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
             icon,
             expiryDate: expiryDate || undefined,
             interestRate: interestRate ? parseFloat(interestRate) : undefined,
-            limit: limit ? parseFloat(limit) : 0,
+            creditLimit: creditLimit ? parseFloat(creditLimit) : 0,
             cutoffDay: cutoffDay ? parseInt(cutoffDay) : undefined,
             paymentDueDay: paymentDueDay ? parseInt(paymentDueDay) : undefined,
         });
@@ -156,7 +156,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                         color: color,
                         icon: icon as any,
                         userId: 'preview',
-                        limit: 0,
+                        creditLimit: parseFloat(creditLimit) || 0,
                         used: 0,
                         cutoffDay: parseInt(cutoffDay) || 0,
                         paymentDueDay: parseInt(paymentDueDay) || 0,
@@ -214,8 +214,8 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
 
             <FormField
                 label="Límite de Crédito"
-                value={limit}
-                onChangeText={setLimit}
+                value={creditLimit}
+                onChangeText={setCreditLimit}
                 placeholder="0.00"
                 keyboardType="decimal-pad"
                 colors={colors}

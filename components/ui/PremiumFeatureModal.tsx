@@ -18,84 +18,87 @@ const { width } = Dimensions.get('window');
 
 export function PremiumFeatureModal({ isOpen, onClose, featureName, limitValue, message }: PremiumFeatureModalProps) {
     const { colors, isDark } = useTheme();
-    const [showPlans, setShowPlans] = React.useState(false);
+    const [wantsToViewPlans, setWantsToViewPlans] = React.useState(false);
+
+    const handleViewPlans = () => {
+        setWantsToViewPlans(true);
+        onClose();
+    };
+
+    const handleFullyClosed = () => {
+        if (wantsToViewPlans) {
+            import('../../store/appStore').then(({ useAppStore }) => {
+                useAppStore.getState().setSubscriptionModalOpen(true);
+            });
+            setWantsToViewPlans(false);
+        }
+    };
 
     const allowedLimitFeatures = ['suscrip', 'compromiso', 'tarjeta', 'bucket', 'deuda'];
     const shouldShowLimit = limitValue !== undefined && allowedLimitFeatures.some(f => featureName.toLowerCase().includes(f));
 
     return (
-        <>
-            <Modal isOpen={isOpen} onClose={onClose} title="">
-                <View style={s.container}>
-                    {/* Header Icon */}
-                    <View style={[s.iconContainer, { backgroundColor: isDark ? 'rgba(251, 191, 36, 0.1)' : '#FEF3C7' }]}>
-                        <Crown color="#FBBF24" size={42} strokeWidth={1.5} />
-                    </View>
-
-                    {/* Text Content */}
-                    <Text style={[s.title, { color: colors.textPrimary }]}>¡Alcanzaste el límite!</Text>
-
-                    <View style={[s.featureBadge, { backgroundColor: colors.surface }]}>
-                        <Lock size={12} color={colors.textSecondary} style={{ marginRight: 6 }} />
-                        <Text style={[s.featureName, { color: colors.textSecondary }]}>
-                            {featureName} {shouldShowLimit ? `(${limitValue} máx.)` : ''}
-                        </Text>
-                    </View>
-
-                    <Text style={[s.description, { color: colors.textSecondary }]}>
-                        {message || `Tu plan actual tiene un límite en esta función. Actualiza a Pro o Elite para disfrutar de acceso ilimitado y funciones avanzadas.`}
-                    </Text>
-
-                    {/* Benefits List */}
-                    <View style={s.benefitsContainer}>
-                        <View style={s.benefitRow}>
-                            <Zap size={16} color="#FBBF24" />
-                            <Text style={[s.benefitText, { color: colors.textPrimary }]}>Analítica avanzada e IA</Text>
-                        </View>
-                        <View style={s.benefitRow}>
-                            <Zap size={16} color="#FBBF24" />
-                            <Text style={[s.benefitText, { color: colors.textPrimary }]}>Sincronización ilimitada</Text>
-                        </View>
-                        <View style={s.benefitRow}>
-                            <Zap size={16} color="#FBBF24" />
-                            <Text style={[s.benefitText, { color: colors.textPrimary }]}>Soporte prioritario</Text>
-                        </View>
-                    </View>
-
-                    {/* Action Button */}
-                    <TouchableOpacity
-                        style={[
-                            s.upgradeButton,
-                            {
-                                backgroundColor: isDark ? '#ffffff' : '#000000',
-                                shadowColor: isDark ? '#ffffff' : '#000000',
-                                elevation: isDark ? 10 : 5
-                            }
-                        ]}
-                        activeOpacity={0.8}
-                        onPress={() => {
-                            onClose();
-                            setTimeout(() => setShowPlans(true), 400);
-                        }}
-                    >
-                        <Text style={[s.upgradeButtonText, { color: isDark ? '#000000' : '#ffffff' }]}>Ver Planes de Suscripción</Text>
-                        <ChevronRight size={18} color={isDark ? '#000000' : '#ffffff'} />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                        onPress={onClose}
-                        style={s.maybeLater}
-                    >
-                        <Text style={[s.maybeLaterText, { color: colors.textMuted }]}>Quizás más tarde</Text>
-                    </TouchableOpacity>
+        <Modal isOpen={isOpen} onClose={onClose} title="" onFullyClosed={handleFullyClosed}>
+            <View style={s.container}>
+                {/* Header Icon */}
+                <View style={[s.iconContainer, { backgroundColor: isDark ? 'rgba(251, 191, 36, 0.1)' : '#FEF3C7' }]}>
+                    <Crown color="#FBBF24" size={42} strokeWidth={1.5} />
                 </View>
-            </Modal>
 
-            <SubscriptionPlanModal
-                isOpen={showPlans}
-                onClose={() => setShowPlans(false)}
-            />
-        </>
+                {/* Text Content */}
+                <Text style={[s.title, { color: colors.textPrimary }]}>¡Alcanzaste el límite!</Text>
+
+                <View style={[s.featureBadge, { backgroundColor: colors.surface }]}>
+                    <Lock size={12} color={colors.textSecondary} style={{ marginRight: 6 }} />
+                    <Text style={[s.featureName, { color: colors.textSecondary }]}>
+                        {featureName} {shouldShowLimit ? `(${limitValue} máx.)` : ''}
+                    </Text>
+                </View>
+
+                <Text style={[s.description, { color: colors.textSecondary }]}>
+                    {message || `Tu plan actual tiene un límite en esta función. Actualiza a Pro o Elite para disfrutar de acceso ilimitado y funciones avanzadas.`}
+                </Text>
+
+                {/* Benefits List */}
+                <View style={s.benefitsContainer}>
+                    <View style={s.benefitRow}>
+                        <Zap size={16} color="#FBBF24" />
+                        <Text style={[s.benefitText, { color: colors.textPrimary }]}>Analítica avanzada e IA</Text>
+                    </View>
+                    <View style={s.benefitRow}>
+                        <Zap size={16} color="#FBBF24" />
+                        <Text style={[s.benefitText, { color: colors.textPrimary }]}>Sincronización ilimitada</Text>
+                    </View>
+                    <View style={s.benefitRow}>
+                        <Zap size={16} color="#FBBF24" />
+                        <Text style={[s.benefitText, { color: colors.textPrimary }]}>Soporte prioritario</Text>
+                    </View>
+                </View>
+
+                <TouchableOpacity
+                    style={[
+                        s.upgradeButton,
+                        {
+                            backgroundColor: isDark ? '#ffffff' : '#000000',
+                            shadowColor: isDark ? '#ffffff' : '#000000',
+                            elevation: isDark ? 10 : 5
+                        }
+                    ]}
+                    activeOpacity={0.8}
+                    onPress={handleViewPlans}
+                >
+                    <Text style={[s.upgradeButtonText, { color: isDark ? '#000000' : '#ffffff' }]}>Ver Planes de Suscripción</Text>
+                    <ChevronRight size={18} color={isDark ? '#000000' : '#ffffff'} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    onPress={onClose}
+                    style={s.maybeLater}
+                >
+                    <Text style={[s.maybeLaterText, { color: colors.textMuted }]}>Quizás más tarde</Text>
+                </TouchableOpacity>
+            </View>
+        </Modal>
     );
 }
 

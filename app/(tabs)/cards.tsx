@@ -8,10 +8,11 @@ import { CardDetailModal } from '../../components/cards/CardDetailModal';
 import { AddCommitmentModal } from '../../components/commitments/AddCommitmentModal';
 import { AddSubscriptionModal } from '../../components/commitments/AddSubscriptionModal';
 import { Plus, Eye, EyeOff, Lock } from 'lucide-react-native';
-import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
+import { formatCurrency } from '../../utils/currency';
 import type { CreditCard, Commitment } from '../../types';
+import { calculateCardUsed } from '../../utils/cardHelpers';
 import { PLAN_LIMITS } from '../../utils/planLimits';
 import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 
@@ -26,10 +27,12 @@ export default function CardsScreen() {
     const [showPremiumModal, setShowPremiumModal] = useState(false);
     const [premiumFeature, setPremiumFeature] = useState<{ name: string, limit: number }>({ name: '', limit: 0 });
 
-    // States for commitment editing
     const [editingCommitment, setEditingCommitment] = useState<Commitment | null>(null);
     const [showAddCommitment, setShowAddCommitment] = useState(false);
     const [showAddSubscription, setShowAddSubscription] = useState(false);
+
+    // Used to safely sequence modal presentations to avoid iOS freezes
+    const [actionAfterDetail, setActionAfterDetail] = useState<(() => void) | null>(null);
 
     const handleCardPress = (card: CreditCard) => {
         setSelectedCard(card);
@@ -81,22 +84,17 @@ export default function CardsScreen() {
     const handleEditCard = () => {
         if (!selectedCard) return;
         setEditingCard(selectedCard);
+        setActionAfterDetail(() => () => setShowAddModal(true));
         setShowDetailModal(false);
-        setTimeout(() => {
-            setShowAddModal(true);
-        }, 350);
     };
 
     const handleEditCommitment = (commitment: Commitment) => {
         setEditingCommitment(commitment);
-        // Add a small delay to allow CardDetailModal to close
-        setTimeout(() => {
-            if (commitment.type === 'subscription') {
-                setShowAddSubscription(true);
-            } else {
-                setShowAddCommitment(true);
-            }
-        }, 350);
+        if (commitment.type === 'subscription') {
+            setShowAddSubscription(true);
+        } else {
+            setShowAddCommitment(true);
+        }
     };
 
     const handleSaveCommitment = (updated: Partial<Commitment>) => {
@@ -164,7 +162,10 @@ export default function CardsScreen() {
                 showsVerticalScrollIndicator={false}
                 ItemSeparatorComponent={() => <View className="h-12" />}
                 renderItem={({ item }) => {
-                    const usage = item.limit ? (item.used! / item.limit) * 100 : 0;
+                    const cardCommitments = commitments.filter(c => c.cardId === item.id);
+                    const calculatedUsed = calculateCardUsed(commitments.filter(c => c.cardId === item.id));
+                    const usage = item.creditLimit ? (calculatedUsed / item.creditLimit) * 100 : 0;
+                    const isNearLimit = usage > 85;
                     return (
                         <View>
                             <TouchableOpacity activeOpacity={0.9} onPress={() => handleCardPress(item)}>
@@ -175,11 +176,11 @@ export default function CardsScreen() {
                                 <View className="flex-row justify-between items-end mb-2">
                                     <View>
                                         <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest">Saldo Utilizado</Text>
-                                        <Text style={{ color: colors.textPrimary }} className="font-bold">{isGhostMode ? '••••' : formatCurrency(item.used || 0)}</Text>
+                                        <Text style={{ color: colors.textPrimary }} className="font-bold">{isGhostMode ? '••••' : formatCurrency(calculatedUsed)}</Text>
                                     </View>
-                                    <View className="items-end">
-                                        <Text style={{ color: isDark ? '#FFFFFF' : colors.textSecondary }} className="text-[10px] font-bold uppercase tracking-widest">Disponible</Text>
-                                        <Text className="text-emerald-400 font-bold">{isGhostMode ? '••••' : formatCurrency((item.limit || 0) - (item.used || 0))}</Text>
+                                    <View>
+                                        <Text style={{ color: colors.textMuted }} className="text-[10px] uppercase font-bold tracking-wider mb-0.5">Disponible</Text>
+                                        <Text className="text-emerald-400 font-bold">{isGhostMode ? '••••' : formatCurrency((item.creditLimit || 0) - calculatedUsed)}</Text>
                                     </View>
                                 </View>
                                 <View className="h-1.5 bg-background rounded-full overflow-hidden">
@@ -212,38 +213,42 @@ export default function CardsScreen() {
             <CardDetailModal
                 isOpen={showDetailModal}
                 onClose={() => setShowDetailModal(false)}
+                onFullyClosed={() => {
+                    if (actionAfterDetail) {
+                        actionAfterDetail();
+                        setActionAfterDetail(null);
+                    }
+                }}
                 card={selectedCard}
                 commitments={commitments.filter(c => c.cardId === selectedCard?.id)}
                 onDelete={(id) => deleteCard(id)}
                 onEdit={handleEditCard}
                 onEditCommitment={handleEditCommitment}
                 onAddCommitment={(cardId) => {
-                    setShowDetailModal(false);
-                    setTimeout(() => {
-                        const limit = PLAN_LIMITS[currentPlan].maxDeudas;
-                        const currentCount = commitments.filter(c => c.type === 'debt').length;
-                        if (currentCount >= limit) {
-                            setPremiumFeature({ name: 'Deudas y Compromisos', limit });
-                            setShowPremiumModal(true);
-                        } else {
-                            setEditingCommitment({ cardId } as any);
-                            setShowAddCommitment(true);
-                        }
-                    }, 350);
+                    const limit = PLAN_LIMITS[currentPlan].maxDeudas;
+                    const currentCount = commitments.filter(c => c.type === 'debt').length;
+                    if (currentCount >= limit) {
+                        setPremiumFeature({ name: 'Deudas y Compromisos', limit });
+                        setActionAfterDetail(() => () => setShowPremiumModal(true));
+                        setShowDetailModal(false);
+                    } else {
+                        setEditingCommitment({ cardId } as any);
+                        setActionAfterDetail(() => () => setShowAddCommitment(true));
+                        setShowDetailModal(false);
+                    }
                 }}
                 onAddSubscription={(cardId) => {
-                    setShowDetailModal(false);
-                    setTimeout(() => {
-                        const limit = PLAN_LIMITS[currentPlan].maxSuscripciones;
-                        const currentCount = commitments.filter(c => c.type === 'subscription').length;
-                        if (currentCount >= limit) {
-                            setPremiumFeature({ name: 'Suscripciones', limit });
-                            setShowPremiumModal(true);
-                        } else {
-                            setEditingCommitment({ cardId } as any);
-                            setShowAddSubscription(true);
-                        }
-                    }, 350);
+                    const limit = PLAN_LIMITS[currentPlan].maxSuscripciones;
+                    const currentCount = commitments.filter(c => c.type === 'subscription').length;
+                    if (currentCount >= limit) {
+                        setPremiumFeature({ name: 'Suscripciones', limit });
+                        setActionAfterDetail(() => () => setShowPremiumModal(true));
+                        setShowDetailModal(false);
+                    } else {
+                        setEditingCommitment({ cardId } as any);
+                        setActionAfterDetail(() => () => setShowAddSubscription(true));
+                        setShowDetailModal(false);
+                    }
                 }}
             />
 

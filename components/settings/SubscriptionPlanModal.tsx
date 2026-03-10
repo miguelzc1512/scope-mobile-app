@@ -9,6 +9,7 @@ import { cn } from '../../utils/cn';
 interface SubscriptionPlanModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onFullyClosed?: () => void;
 }
 
 const PLANS = [
@@ -49,7 +50,7 @@ const PLANS = [
     }
 ];
 
-export function SubscriptionPlanModal({ isOpen, onClose }: SubscriptionPlanModalProps) {
+export function SubscriptionPlanModal({ isOpen, onClose, onFullyClosed }: SubscriptionPlanModalProps) {
     const { colors, isDark } = useTheme();
     const { currentPlan, setCurrentPlan } = useAppStore();
     const [selectedTab, setSelectedTab] = React.useState<'Pro' | 'Elite'>(
@@ -59,7 +60,7 @@ export function SubscriptionPlanModal({ isOpen, onClose }: SubscriptionPlanModal
     const activePlanData = PLANS.find(p => p.id === selectedTab) || PLANS[0];
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="">
+        <Modal isOpen={isOpen} onClose={onClose} onFullyClosed={onFullyClosed} title="">
             <View className="items-center px-4 pt-4 pb-8">
                 {/* Header Icon */}
                 <View className="w-12 h-12 bg-indigo-600 rounded-2xl items-center justify-center mb-6 shadow-xl shadow-indigo-500/50">
