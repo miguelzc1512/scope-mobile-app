@@ -195,7 +195,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
                 placeholder="ej. Amex Platinum"
                 error={errors.alias}
                 colors={colors}
-                inputStyle={{ paddingBottom: 16 }}
+
             />
 
             <FormField

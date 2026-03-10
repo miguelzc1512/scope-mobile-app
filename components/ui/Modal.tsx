@@ -63,8 +63,8 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
             translateY.value = withSpring(0, SPRING_CONFIG);
         } else {
             if (visible) {
-                translateY.value = withSpring(SCREEN_HEIGHT, SPRING_CONFIG);
-                opacity.value = withTiming(0, { duration: 250 }, (finished) => {
+                translateY.value = withSpring(SCREEN_HEIGHT, { ...SPRING_CONFIG, damping: 25, stiffness: 200 });
+                opacity.value = withTiming(0, { duration: 150 }, (finished) => {
                     if (finished) {
                         runOnJS(setVisible)(false);
                         if (Platform.OS !== 'ios' && onFullyClosed) {
@@ -129,14 +129,14 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
             statusBarTranslucent
             onDismiss={Platform.OS === 'ios' ? onFullyClosed : undefined}
         >
-            <View style={ms.wrapper}>
+            <View style={ms.wrapper} pointerEvents={isOpen ? 'auto' : 'none'}>
                 <Animated.View style={[ms.backdrop, backdropStyle]}>
                     <Pressable style={ms.backdropPressable} onPress={internalClose} />
                 </Animated.View>
 
                 <View
                     style={[ms.foreground, { paddingTop: insets.top + 15 }]}
-                    pointerEvents="box-none"
+                    pointerEvents={isOpen ? "box-none" : "none"}
                 >
                     <KeyboardAvoidingView
                         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

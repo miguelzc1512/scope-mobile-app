@@ -14,7 +14,7 @@ export const calculateCardUsed = (cardCommitments: Commitment[]): number => {
             let remaining = 0;
             if (c.totalMonths) {
                 const diffMonths = (now.getFullYear() - parsedStart.getFullYear()) * 12 + (now.getMonth() - parsedStart.getMonth());
-                const paymentsMade = Math.min(Math.max(diffMonths >= 0 ? diffMonths + 1 : 0, 0), c.totalMonths);
+                const paymentsMade = Math.min(Math.max(diffMonths, 0), c.totalMonths);
                 const remainingMonths = c.totalMonths - paymentsMade;
                 remaining = remainingMonths * c.monthlyAmount;
             } else {

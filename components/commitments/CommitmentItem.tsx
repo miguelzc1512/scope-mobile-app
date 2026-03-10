@@ -36,17 +36,16 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
     const start = isValid(parsedStart) ? (parsedStart as Date) : new Date();
 
     let diffMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
-    // Some logic to ensure payments made corresponds well:
-    // If diffMonths < 0, it means it starts in the future (0 payments).
-    // Let's ensure mathematically it doesn't give NaN.
-    const paymentsMade = Math.min(Math.max(diffMonths >= 0 ? diffMonths + 1 : 0, 0), commitment.totalMonths || 1);
+    // Ensure payments logic is strictly based on full months elapsed since purchase month
+    const paymentsMade = Math.min(Math.max(diffMonths, 0), commitment.totalMonths || 1);
     const progress = commitment.totalMonths ? (paymentsMade / commitment.totalMonths) * 100 : 0;
 
     const remainingMonths = commitment.totalMonths ? (commitment.totalMonths - paymentsMade) : 0;
 
     const endsDate = new Date(start);
     if (commitment.totalMonths) {
-        endsDate.setMonth(endsDate.getMonth() + commitment.totalMonths);
+        // Last payment month is start + (total - 1)
+        endsDate.setMonth(endsDate.getMonth() + (commitment.totalMonths - 1));
     }
 
     const isShared = commitment.isShared || commitment.source === 'hub';
@@ -95,7 +94,7 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
                 ) : (
                     <View className="flex-row items-center">
                         <Text style={{ color: colors.textSecondary }} className="text-xs" numberOfLines={1}>
-                            {remainingMonths} meses restantes
+                            {remainingMonths} meses restantes <Text className="font-bold">• Termina en {format(endsDate, "MMM yy", { locale: es })}</Text>
                         </Text>
                     </View>
                 )}

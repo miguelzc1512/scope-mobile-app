@@ -47,7 +47,8 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
 
     const endsDate = new Date(start);
     if (commitment.totalMonths) {
-        endsDate.setMonth(endsDate.getMonth() + commitment.totalMonths);
+        // Last payment month is start + (total - 1)
+        endsDate.setMonth(endsDate.getMonth() + (commitment.totalMonths - 1));
     }
 
     const handleDelete = () => {
