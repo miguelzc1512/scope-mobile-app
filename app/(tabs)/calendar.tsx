@@ -63,7 +63,7 @@ export default function CalendarScreen() {
         if (item.source === 'hub' && item.parentExpenseId && item.groupId) {
             try {
                 const start = new Date(item.startDate);
-                const now = new Date();
+                const now = new Date(selectedDate + 'T12:00:00'); // Usar la fecha seleccionada
                 const diffMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
                 const index = Math.max(0, diffMonths);
 
@@ -439,6 +439,7 @@ export default function CalendarScreen() {
                                 commitment={item}
                                 card={cards.find(c => c.id === item.cardId)}
                                 onClick={() => handleItemClick(item)}
+                                referenceDate={selectedDate}
                             />
                         ))}
                         <PremiumFeatureModal
@@ -464,6 +465,7 @@ export default function CalendarScreen() {
                 card={cards.find(c => c.id === selectedCommitment?.cardId)}
                 onEdit={() => setShowDetailModal(false)}
                 onDelete={() => setShowDetailModal(false)}
+                referenceDate={selectedDate}
             />
 
             <ExpenseDetailModal

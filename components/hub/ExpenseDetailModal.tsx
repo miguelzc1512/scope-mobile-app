@@ -110,7 +110,7 @@ export function ExpenseDetailModal({
             await updateDoc(expenseRef, { verifications: newVerifications });
             onUpdateExpense?.({ ...expense, verifications: newVerifications });
 
-            Alert.alert('Éxito', 'Comprobante subido correctamente. El pagador lo revisará pronto.');
+            Alert.alert('Éxito', 'Comprobante enviado. Le avisaremos a la otra parte para que lo revise.');
         } catch (error) {
             console.error('Error uploading proof:', error);
             Alert.alert('Error', 'Hubo un fallo al subir el comprobante');

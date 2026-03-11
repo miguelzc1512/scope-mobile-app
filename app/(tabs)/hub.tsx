@@ -11,7 +11,9 @@ import { CommitmentDetailModal } from '../../components/commitments/CommitmentDe
 import { SettleUpModal } from '../../components/hub/SettleUpModal';
 import { ReceivableModal } from '../../components/hub/ReceivableModal';
 import { Plus, Users, ArrowUpRight, ArrowDownLeft, Eye, EyeOff, Search, Lock } from 'lucide-react-native';
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
+import { collection, query, where, onSnapshot } from 'firebase/firestore';
+import { db } from '../../services/firebase/firebase';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
@@ -31,17 +33,71 @@ export default function HubScreen() {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
 
-    // Calculated balances directly from precomputed maps in Group documents
+    // Calculated balances via real-time transactions
     const myUid = user?.uid || '';
-    const debtTotal = groups.reduce((sum, g) => {
-        const balance = g.balances?.[myUid] || 0;
-        return sum + (balance < 0 ? Math.abs(balance) : 0);
-    }, 0);
 
-    const receivableTotal = groups.reduce((sum, g) => {
-        const balance = g.balances?.[myUid] || 0;
-        return sum + (balance > 0 ? balance : 0);
-    }, 0);
+    const [allTransactions, setAllTransactions] = useState<any[]>([]);
+
+    useEffect(() => {
+        if (!myUid) return;
+        const q = query(collection(db, 'shared_transactions'), where('members', 'array-contains', myUid));
+        const unsub = onSnapshot(q, (snapshot) => {
+            const txs = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+            setAllTransactions(txs);
+        });
+        return () => unsub();
+    }, [myUid]);
+
+    const groupBalances = useMemo(() => {
+        const balancesByGroup: Record<string, number> = {};
+
+        // Initialize
+        groups.forEach(g => balancesByGroup[g.id] = 0);
+
+        allTransactions.forEach(exp => {
+            const gid = exp.groupId;
+            if (!gid) return;
+            // Evitar grupos eliminados o inactivos
+            if (balancesByGroup[gid] === undefined) return;
+
+            // My share of the cost (I owe this)
+            const myShare = Number(exp.splits?.[myUid] || 0);
+            balancesByGroup[gid] -= myShare;
+
+            // If I paid, I get back the total
+            if (exp.paidById === myUid) {
+                balancesByGroup[gid] += Number(exp.totalPaid) || 0;
+            }
+        });
+
+        Object.keys(balancesByGroup).forEach(gid => {
+            balancesByGroup[gid] = Math.round(balancesByGroup[gid] * 100) / 100;
+        });
+
+        return balancesByGroup;
+    }, [allTransactions, groups, myUid]);
+
+    const debtTotal = useMemo(() => {
+        return Object.values(groupBalances).reduce((sum, bal) => sum + (bal < 0 ? Math.abs(bal) : 0), 0);
+    }, [groupBalances]);
+
+    const receivableTotal = useMemo(() => {
+        return Object.values(groupBalances).reduce((sum, bal) => sum + (bal > 0 ? bal : 0), 0);
+    }, [groupBalances]);
+
+    const groupsWithBalances = useMemo(() => {
+        return groups.map(g => {
+            const bal = groupBalances[g.id] || 0;
+            return {
+                ...g,
+                receivable: bal > 0 ? bal : 0,
+                debt: bal < 0 ? Math.abs(bal) : 0
+            };
+        });
+    }, [groups, groupBalances]);
+
+    const receivableGroups = groupsWithBalances.filter(g => g.receivable > 0).map(g => ({ ...g, amount: g.receivable }));
+    const debtGroups = groupsWithBalances.filter(g => g.debt > 0).map(g => ({ ...g, amount: g.debt }));
 
     const [showSettleModal, setShowSettleModal] = useState(false);
     const [showReceivableModal, setShowReceivableModal] = useState(false);
@@ -60,12 +116,8 @@ export default function HubScreen() {
         setShowDetailModal(true);
     };
 
-    const handlePayPress = (groupCount: number) => {
-        if (groupCount === 1 && groups[0]) {
-            router.push(`/groups/${groups[0].id}`);
-        } else {
-            setShowSettleModal(true);
-        }
+    const handlePayPress = () => {
+        setShowSettleModal(true);
     };
 
     const handleCreateGroupPress = () => {
@@ -206,7 +258,7 @@ export default function HubScreen() {
                                     activeOpacity={0.8}
                                     style={{ backgroundColor: '#F43F5E' }}
                                     className="px-5 py-4 rounded-[20px] shadow-2xl"
-                                    onPress={() => handlePayPress(groups.length)}
+                                    onPress={() => handlePayPress()}
                                 >
                                     <Text style={{ color: 'white' }} className="text-[10px] font-black uppercase tracking-[1px]">PAGAR AHORA</Text>
                                 </TouchableOpacity>
@@ -252,12 +304,12 @@ export default function HubScreen() {
             <ReceivableModal
                 isOpen={showReceivableModal}
                 onClose={() => setShowReceivableModal(false)}
-                groups={groups.map(g => ({ ...g, receivable: Math.round(g.amount * 0.3) }))}
+                groups={receivableGroups}
             />
             <SettleUpModal
                 isOpen={showSettleModal}
                 onClose={() => setShowSettleModal(false)}
-                groups={groups}
+                groups={debtGroups}
             />
             <CommitmentDetailModal
                 isOpen={showDetailModal}

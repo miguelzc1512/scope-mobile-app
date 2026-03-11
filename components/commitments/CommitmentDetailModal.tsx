@@ -4,7 +4,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { CreditCard as CardIcon, Calendar, Trash2, Pencil, CheckCircle2, AlertCircle, Zap } from 'lucide-react-native';
-import { format, parseISO } from 'date-fns';
+import { format, parseISO, isValid } from 'date-fns';
 import { es } from 'date-fns/locale';
 import { formatCurrency } from '../../utils/currency';
 import type { Commitment, CreditCard } from '../../types';
@@ -20,6 +20,7 @@ interface CommitmentDetailModalProps {
     card?: CreditCard;
     onEdit: (commitment: Commitment) => void;
     onDelete: (id: string) => void;
+    referenceDate?: Date | string;
 }
 
 const getContrastColor = (hexcolor: string) => {
@@ -31,13 +32,14 @@ const getContrastColor = (hexcolor: string) => {
     return (yiq >= 128) ? '#000000' : '#FFFFFF';
 };
 
-export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdit, onDelete }: CommitmentDetailModalProps) {
+export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdit, onDelete, referenceDate }: CommitmentDetailModalProps) {
     const { colors, isDark } = useTheme();
     const { removeExtraPayment, groups } = useAppStore();
     if (!commitment) return null;
 
     const start = new Date(commitment.startDate);
-    const now = new Date();
+    const parsedRef = typeof referenceDate === 'string' ? parseISO(referenceDate) : referenceDate;
+    const now = isValid(parsedRef) ? (parsedRef as Date) : new Date();
 
     // Calculation logic
     const diffMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());

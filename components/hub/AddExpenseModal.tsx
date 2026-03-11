@@ -173,7 +173,11 @@ export function AddExpenseModal({ isOpen, onClose, members, groupId, currentUser
                     <FileText color={isDark ? "#71717A" : "#A1A1AA"} size={18} />
                 </View>
                 <TextInput
-                    style={[s.inputText, { color: isDark ? '#E0E0E0' : '#18181B' }]}
+                    style={[
+                        s.inputText,
+                        { color: isDark ? '#E0E0E0' : '#18181B' },
+                        !title && { paddingBottom: 6 } // Solo cuando está el placeholder
+                    ]}
                     placeholder="Introduce una descripción"
                     placeholderTextColor={isDark ? "#3F3F46" : "#A1A1AA"}
                     value={title}

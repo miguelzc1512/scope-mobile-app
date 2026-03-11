@@ -17,6 +17,7 @@ interface CommitmentItemProps {
     onClick?: () => void;
     onEdit?: () => void;
     onDelete?: () => void;
+    referenceDate?: Date | string; // Añadido para mostrar el mes correcto basado en el calendario
 }
 
 const getContrastColor = (hexcolor: string) => {
@@ -28,10 +29,14 @@ const getContrastColor = (hexcolor: string) => {
     return (yiq >= 128) ? '#000000' : '#FFFFFF';
 };
 
-export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: CommitmentItemProps) {
+export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete, referenceDate }: CommitmentItemProps) {
     const { colors, isDark } = useTheme();
     const { groups } = useAppStore();
-    const now = new Date();
+
+    // Si pasaron una referenceDate, la usamos como 'now' para calcular el progreso de MSI
+    const parsedRef = typeof referenceDate === 'string' ? parseISO(referenceDate) : referenceDate;
+    const now = isValid(parsedRef) ? (parsedRef as Date) : new Date();
+
     const parsedStart = typeof commitment.startDate === 'string'
         ? parseISO(commitment.startDate as string)
         : commitment.startDate;
