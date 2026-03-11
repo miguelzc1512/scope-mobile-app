@@ -26,20 +26,25 @@ interface Participant {
 interface AddExpenseModalProps {
     isOpen: boolean;
     onClose: () => void;
-    groupName: string;
     members: { id: string; name: string; initials: string }[];
+    groupId: string;
+    currentUserId?: string;  // UID del usuario actual para preseleccionar como pagador
     expenseToEdit?: any;
     onSave?: (data: any) => void;
 }
 
 type SplitMethod = 'Iguales' | 'Exactas' | 'Porcentajes';
 
-export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSave }: AddExpenseModalProps) {
+export function AddExpenseModal({ isOpen, onClose, members, groupId, currentUserId, expenseToEdit, onSave }: AddExpenseModalProps) {
     const { colors, isDark } = useTheme();
     const [title, setTitle] = React.useState('');
     const [amount, setAmount] = React.useState('');
     const [splitMethod, setSplitMethod] = React.useState<SplitMethod>('Iguales');
-    const [paidById, setPaidById] = React.useState(members[0]?.id ?? '');
+    // Default payer = current user (if found in members list), otherwise first member
+    const defaultPayerId = currentUserId && members.some(m => m.id === currentUserId)
+        ? currentUserId
+        : (members[0]?.id ?? '');
+    const [paidById, setPaidById] = React.useState(defaultPayerId);
     const [showPayerPicker, setShowPayerPicker] = React.useState(false);
     const [showMemberPicker, setShowMemberPicker] = React.useState(false);
     const [isMSI, setIsMSI] = React.useState(false);
@@ -63,8 +68,8 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                 setTitle(expenseToEdit.name || '');
                 setAmount(String(expenseToEdit.totalPaid || ''));
                 setSplitMethod(expenseToEdit.splitMethod || 'Iguales');
-                // En un caso real buscaríamos el ID por el nombre o tendríamos el ID en el objeto
-                setPaidById(expenseToEdit.paidBy === 'admin' ? '2' : '1');
+                // FIX CRÍTICO: Usar el paidById real del gasto, no strings hardcodeados
+                setPaidById(expenseToEdit.paidById || defaultPayerId);
                 setIsMSI(expenseToEdit.duration && expenseToEdit.duration !== 'PAGO ÚNICO');
                 setTotalMonths(expenseToEdit.duration ? expenseToEdit.duration.split(' ')[0] : '');
                 setParticipants(members.map(m => ({
@@ -79,7 +84,8 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                 setTitle('');
                 setAmount('');
                 setSplitMethod('Iguales');
-                setPaidById(members[0]?.id ?? '');
+                // FIX CRÍTICO: Default al usuario actual, no al primer miembro de la lista
+                setPaidById(defaultPayerId);
                 setShowPayerPicker(false);
                 setIsMSI(false);
                 setTotalMonths('');
@@ -475,14 +481,44 @@ export function AddExpenseModal({ isOpen, onClose, members, expenseToEdit, onSav
                 <Pressable
                     onPress={() => {
                         if (canSave) {
+                            const myParticipant = participants.find(p => p.name === 'Tú' || p.name === 'Yo');
+                            const myShare = myParticipant ? (calculatedSplits[myParticipant.id] || 0) : 0;
+                            const payerName = members.find(m => m.id === paidById)?.name || 'Tú';
+                            const isUserPayer = payerName === 'Tú' || payerName === 'Yo';
+
+                            let type: 'owe' | 'receive' | 'paid' = 'paid';
+                            let userAmount = 0;
+
+                            if (isUserPayer) {
+                                // I paid. Others owe me = totalPaid - myShare
+                                userAmount = parsedTotal - myShare;
+                                type = userAmount > 0 ? 'receive' : 'paid';
+                            } else {
+                                // Someone else paid. I owe myShare.
+                                userAmount = myShare;
+                                type = userAmount > 0 ? 'owe' : 'paid';
+                            }
+
+                            // Create a map of member names to how much they owe/are owed for this expense
+                            // In this simplified model, we track how much they OWE if someone else paid, 
+                            // or how much they ARE OWED if they paid.
+                            const memberSplits: Record<string, number> = {};
+                            participants.forEach(p => {
+                                memberSplits[p.id] = calculatedSplits[p.id] || 0;
+                            });
+
                             onSave?.({
                                 id: expenseToEdit?.id || String(Date.now()),
                                 name: title,
                                 totalPaid: parsedTotal,
-                                paidBy: members.find(m => m.id === paidById)?.name || 'Tú',
+                                paidBy: payerName,
+                                paidById: paidById,
                                 duration: isMSI ? `${totalMonths} MESES` : 'PAGO ÚNICO',
-                                type: expenseToEdit?.type || 'paid',
-                                userAmount: expenseToEdit?.userAmount || 0
+                                type,
+                                userAmount,
+                                splits: memberSplits,
+                                groupId,
+                                date: expenseDate
                             });
                             onClose();
                         }

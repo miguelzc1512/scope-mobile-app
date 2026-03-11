@@ -5,6 +5,8 @@ import { Search, Image as ImageIcon, Camera, X, Check } from 'lucide-react-nativ
 import { LiquidGlass } from '../ui/LiquidGlass';
 import { useTheme } from '../../context/ThemeContext';
 import { searchPhotos } from '../../services/unsplash';
+import { useAppStore } from '../../store/appStore';
+import { Group, GroupMember } from '../../types';
 
 interface CreateGroupModalProps {
     isOpen: boolean;
@@ -44,6 +46,8 @@ export function CreateGroupModal({ isOpen, onClose, onSave }: CreateGroupModalPr
     const [searchQuery, setSearchQuery] = React.useState('');
     const [isSearching, setIsSearching] = React.useState(false);
     const [searchResults, setSearchResults] = React.useState<string[]>([]);
+    const user = useAppStore(state => state.user);
+    const addGroup = useAppStore(state => state.addGroup);
 
     const handleSearch = async (overrideQuery?: string) => {
         const query = overrideQuery || searchQuery;
@@ -67,13 +71,33 @@ export function CreateGroupModal({ isOpen, onClose, onSave }: CreateGroupModalPr
 
     const handleSave = () => {
         if (!name) return;
-        onSave?.({
+
+        // Mobile compatibility: membersDetail includes basic info to avoid profile lookups
+        const initialMember: GroupMember = {
+            id: user?.uid || '',
+            name: user?.displayName || 'Tú',
+            initials: (user?.displayName || 'U').substring(0, 2).toUpperCase(),
+            role: 'admin'
+        };
+
+        const groupData: Group = {
             id: String(Date.now()),
             name,
             type,
             avatar: selectedImage,
-            amount: 0
-        });
+            amount: 0,
+            members: user?.uid ? [user.uid] : [],
+            membersDetail: [initialMember],
+            createdAt: new Date().toISOString(),
+            createdBy: user?.uid || '',
+        };
+
+        if (onSave) {
+            onSave(groupData);
+        } else {
+            addGroup(groupData);
+        }
+
         onClose();
     };
 

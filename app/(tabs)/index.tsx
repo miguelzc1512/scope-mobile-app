@@ -237,11 +237,13 @@ export default function DashboardScreen() {
                     <Card className="border-0 bg-surface p-2">
                         <FinancialFreedomChart
                             commitments={commitments as any}
+                            buckets={buckets}
                             monthlyIncome={totalIncome}
                             months={chartPeriod}
                             onPeriodChange={setChartPeriod}
                         />
                     </Card>
+
 
                     <View className="flex-row gap-3 mt-4 px-1">
                         <Button

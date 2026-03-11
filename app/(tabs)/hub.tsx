@@ -27,17 +27,21 @@ import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 
 export default function HubScreen() {
     const router = useRouter();
-    const { isGhostMode, toggleGhostMode, groups, commitments, currentPlan } = useAppStore();
+    const { isGhostMode, toggleGhostMode, groups, user, currentPlan } = useAppStore();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
-    // Calulated balances from real commitments (source === 'hub')
-    const debtTotal = commitments
-        .filter(c => c.source === 'hub' && c.type === 'debt')
-        .reduce((sum, c) => sum + c.monthlyAmount, 0);
 
-    const receivableTotal = commitments
-        .filter(c => c.source === 'hub' && c.type === 'subscription') // Reusing subscription type for receivables in mock logic or mapping it differently
-        .reduce((sum, c) => sum + c.monthlyAmount, 0);
+    // Calculated balances directly from precomputed maps in Group documents
+    const myUid = user?.uid || '';
+    const debtTotal = groups.reduce((sum, g) => {
+        const balance = g.balances?.[myUid] || 0;
+        return sum + (balance < 0 ? Math.abs(balance) : 0);
+    }, 0);
+
+    const receivableTotal = groups.reduce((sum, g) => {
+        const balance = g.balances?.[myUid] || 0;
+        return sum + (balance > 0 ? balance : 0);
+    }, 0);
 
     const [showSettleModal, setShowSettleModal] = useState(false);
     const [showReceivableModal, setShowReceivableModal] = useState(false);
@@ -266,9 +270,6 @@ export default function HubScreen() {
             <CreateGroupModal
                 isOpen={showCreateModal}
                 onClose={() => setShowCreateModal(false)}
-                onSave={(newGroup) => {
-                    // This will be handled by Firestore observer
-                }}
             />
 
             <AllGroupsModal
@@ -296,12 +297,31 @@ export default function HubScreen() {
                     setShowAddExpense(false);
                     setSelectedGroupForExpense(null);
                 }}
-                groupName={selectedGroupForExpense?.name || ''}
-                members={[]} // Assuming members would be fetched based on group ID
+                groupId={selectedGroupForExpense?.id || ''}
+                members={selectedGroupForExpense?.membersDetail || []}
                 onSave={(data: any) => {
-                    console.log('Expense saved for hub:', data);
+                    if (selectedGroupForExpense) {
+                        const group = groups.find(g => g.id === selectedGroupForExpense.id);
+                        if (group) {
+                            useAppStore.getState().updateGroup({
+                                ...group,
+                                expenses: [...(group.expenses || []), data]
+                            });
+                        }
+                    }
                     setShowAddExpense(false);
                     setSelectedGroupForExpense(null);
+                }}
+            />
+
+            <SelectGroupModal
+                isOpen={showSelectGroup}
+                onClose={() => setShowSelectGroup(false)}
+                groups={groups}
+                onSelect={(group) => {
+                    setSelectedGroupForExpense(group);
+                    setShowSelectGroup(false);
+                    setTimeout(() => setShowAddExpense(true), 500);
                 }}
             />
 

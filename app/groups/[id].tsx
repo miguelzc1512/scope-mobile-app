@@ -1,8 +1,12 @@
 import * as React from 'react';
-import { View, Text, ScrollView, Pressable, TouchableOpacity, Image, Platform, StyleSheet, Alert, Share } from 'react-native';
+import { View, Text, ScrollView, Pressable, TouchableOpacity, Image, Platform, StyleSheet, Alert, Share, AlertButton } from 'react-native';
+import { ForceTouchGestureHandler, State, ForceTouchGestureHandlerGestureEvent } from 'react-native-gesture-handler';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
+import { doc, getDoc, collection, query, where, onSnapshot, writeBatch, increment, deleteDoc } from 'firebase/firestore';
+import * as Haptics from 'expo-haptics';
+import { db } from '../../services/firebase/firebase';
 import {
     ChevronLeft,
     Trash2,
@@ -19,6 +23,7 @@ import {
     Bell,
     ChevronRight,
     ChevronDown,
+    Sparkles,
 } from 'lucide-react-native';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 import { Modal } from '../../components/ui/Modal';
@@ -26,10 +31,11 @@ import { AddExpenseModal } from '../../components/hub/AddExpenseModal';
 import { EditGroupModal } from '../../components/hub/EditGroupModal';
 import { ExpenseDetailModal } from '../../components/hub/ExpenseDetailModal';
 import { SettlePaymentModal } from '../../components/hub/SettlePaymentModal';
+import { SettleSelectionModal } from '../../components/hub/SettleSelectionModal';
 import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
+import { Group, GroupExpense, GroupMember } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
-import Swipeable from 'react-native-gesture-handler/Swipeable';
 
 // --- Utility: Intelligent Contrast ---
 const getContrastValue = (hexcolor: string) => {
@@ -48,49 +54,7 @@ const getContrastColor = (bgColor: string, darkOverride?: string, lightOverride?
     return yiq >= 128 ? (darkOverride || '#000000') : (lightOverride || '#FFFFFF');
 };
 
-const MOCK_MEMBER_DATA = [
-    { id: '1', name: 'Tú', email: 'miguelzc1512@gmail.com', initials: 'M', role: 'owner' },
-    { id: '2', name: 'admin', email: 'admin@gmail.com', initials: 'A', role: 'admin', status: 'A mano' },
-];
-
-const MOCK_EXPENSES = [
-    {
-        id: 'e1',
-        name: 'iPhone MSI',
-        duration: '12 MESES',
-        paidBy: 'admin',
-        totalPaid: 12000,
-        type: 'owe',
-        userAmount: 6000
-    },
-    {
-        id: 'e2',
-        name: 'Saldo restante',
-        duration: '12 MESES',
-        paidBy: 'Tú',
-        totalPaid: 7500,
-        type: 'receive',
-        userAmount: 7500
-    },
-    {
-        id: 'e4',
-        name: 'Netflix anual',
-        duration: '12 MESES',
-        paidBy: 'Tú',
-        totalPaid: 6000,
-        type: 'receive',
-        userAmount: 3000
-    },
-    {
-        id: 'e3',
-        name: 'vuelos',
-        duration: '12 MESES',
-        paidBy: 'Tú',
-        totalPaid: 17000,
-        type: 'paid',
-        userAmount: 0
-    },
-];
+// Removed mock data as it's now handled by the store
 
 export default function GroupDetailScreen() {
     const { id, name: paramName, type: paramType, avatar: paramAvatar } = useLocalSearchParams();
@@ -98,76 +62,249 @@ export default function GroupDetailScreen() {
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
     const { isGhostMode } = useAppStore();
-    const [members, setMembers] = React.useState(MOCK_MEMBER_DATA);
+    const user = useAppStore(state => state.user);
+    const myUid = user?.uid || '';
+    const groups = useAppStore(state => state.groups);
+    const updateGroup = useAppStore(state => state.updateGroup);
+    const deleteGroup = useAppStore(state => state.deleteGroup);
+    const deleteExpense = useAppStore(state => state.deleteExpense);
+
+    console.log("📱 Hook: updateGroup available?", typeof updateGroup === 'function');
+
+    // Get the current group from the store
+    const group = React.useMemo(() => {
+        return groups.find(g => g.id === id);
+    }, [id, groups]);
+
+    const [fetchedMembers, setFetchedMembers] = React.useState<GroupMember[]>([]);
+
+    React.useEffect(() => {
+        const fetchMembers = async () => {
+            if (!group?.members || group.members.length === 0) {
+                setFetchedMembers([]);
+                return;
+            }
+            try {
+                const memberPromises = group.members.map(async (uid) => {
+                    const userDoc = await getDoc(doc(db, 'users', uid));
+                    const existingDetail = group.membersDetail?.find(m => m.id === uid);
+
+                    if (userDoc.exists()) {
+                        const data = userDoc.data();
+                        const displayName = data.displayName || data.name || existingDetail?.name || 'Usuario';
+                        return {
+                            id: uid,
+                            name: displayName,
+                            email: data.email || existingDetail?.email || '',
+                            initials: displayName.charAt(0).toUpperCase(),
+                            role: existingDetail?.role || 'member',
+                            status: existingDetail?.status || 'A mano'
+                        } as GroupMember;
+                    } else if (existingDetail) {
+                        return existingDetail;
+                    }
+                    return null;
+                });
+
+                const results = await Promise.all(memberPromises);
+                setFetchedMembers(results.filter(Boolean) as GroupMember[]);
+            } catch (error) {
+                console.error("Error fetching member profiles:", error);
+            }
+        };
+        fetchMembers();
+    }, [group?.members, group?.membersDetail]);
+
+    const members = fetchedMembers;
+
+    const [fetchedExpenses, setFetchedExpenses] = React.useState<any[]>(group?.expenses || []);
+
+    React.useEffect(() => {
+        if (!id) return;
+        const q = query(collection(db, 'shared_transactions'), where('groupId', '==', id));
+        const unsub = onSnapshot(q, (snapshot) => {
+            const myUid = useAppStore.getState().user?.uid || '';
+            const txs = snapshot.docs.map(docSnap => {
+                const data = docSnap.data();
+                const transformed: any = {
+                    ...data,
+                    id: docSnap.id,
+                    createdAt: data.createdAt?.toDate?.() || new Date(data.createdAt || Date.now())
+                };
+
+                // --- LEGACY MINIMAL MAPPING ---
+                if (!transformed.name && transformed.description) transformed.name = transformed.description;
+                if (!transformed.name && data.title) transformed.name = data.title;
+                if (!transformed.totalPaid && transformed.amount) transformed.totalPaid = transformed.amount;
+                if (!transformed.duration && (transformed.date || transformed.createdAt)) {
+                    try {
+                        const dateToUse = transformed.date || transformed.createdAt;
+                        const dateObj = typeof dateToUse?.toDate === 'function' ? dateToUse.toDate() : new Date(dateToUse);
+                        transformed.duration = dateObj.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+                    } catch (e) {
+                        transformed.duration = '';
+                    }
+                }
+
+                // Type and UserAmount calculation based STRICTLY on uid splits
+                if (transformed.type === 'expense' || !transformed.type || transformed.type === 'owe' || transformed.type === 'receive' || transformed.type === 'settlement' || data.type === 'settlement') {
+
+                    if (transformed.type === 'settlement' || data.status === 'settled') {
+                        transformed.type = 'settlement';
+                        transformed.userAmount = transformed.totalPaid || transformed.amount || data.amountOwed || 0;
+                    } else {
+                        // In case of older data fallback to string matching, but prioritize exact UID
+                        const isPayer = transformed.paidById === myUid || transformed.paidBy === 'Tú' || transformed.paidBy === 'Yo';
+                        const userShare = transformed.splits?.[myUid] || transformed.splits?.['Tú'] || transformed.splits?.['Yo'] || 0;
+
+                        if (isPayer) {
+                            transformed.type = 'receive';
+                            transformed.userAmount = Math.max(0, (transformed.totalPaid || 0) - userShare);
+                        } else {
+                            transformed.type = 'owe';
+                            transformed.userAmount = userShare;
+                        }
+                    }
+                }
+
+                return transformed;
+            });
+
+            // Sort by date (newest first)
+            txs.sort((a, b) => {
+                const dateA = a.createdAt instanceof Date ? a.createdAt.getTime() : new Date(a.createdAt).getTime();
+                const dateB = b.createdAt instanceof Date ? b.createdAt.getTime() : new Date(b.createdAt).getTime();
+                return dateB - dateA;
+            });
+
+            setFetchedExpenses(txs);
+        });
+
+        return () => unsub();
+    }, [id]);
+
+    const expenses = fetchedExpenses;
+    const groupName = group?.name || (paramName as string) || 'Sin nombre';
+    const groupType = group?.type || (paramType as string) || 'Otro';
+    const groupAvatar = group?.avatar || (paramAvatar as string) || '#6366f1';
+    const isCreator = !!group && group.createdBy === myUid;
+    // showSimplified reads from Firestore so all members see the same view
+    const showSimplified = group?.simplifyDebts ?? false;
+
+    // Dynamic Colors based on background
+    const isDarkTheme = React.useMemo(() => {
+        if (groupAvatar?.startsWith('http')) return true;
+        const color = groupAvatar || '#000000';
+        return getContrastValue(color) < 128;
+    }, [groupAvatar]);
+
+    const themeColor = React.useMemo(() => {
+        return groupAvatar?.startsWith('http') ? '#F59E0B' : groupAvatar;
+    }, [groupAvatar]);
+
+    const textColor = React.useMemo(() => getContrastColor(groupAvatar), [groupAvatar]);
+    const subtextColor = React.useMemo(() => getContrastColor(groupAvatar, 'rgba(0,0,0,0.5)', 'rgba(255,255,255,0.5)'), [groupAvatar]);
+
     const [isAddModalOpen, setIsAddModalOpen] = React.useState(false);
     const [isInviteModalOpen, setIsInviteModalOpen] = React.useState(false);
     const [isBalanceExpanded, setIsBalanceExpanded] = React.useState(false);
+    const [expandedMemberId, setExpandedMemberId] = React.useState<string | null>(null);
     const [selectedExpense, setSelectedExpense] = React.useState<any | null>(null);
     const [expenseToEdit, setExpenseToEdit] = React.useState<any | null>(null);
     const [idEditModalOpen, setIsEditModalOpen] = React.useState(false);
-    const [expenses, setExpenses] = React.useState(MOCK_EXPENSES);
     const [settleModal, setSettleModal] = React.useState<{
         isOpen: boolean;
         memberName: string;
+        memberId: string;
         maxAmount: number;
         direction: 'owe' | 'receive';
-    }>({ isOpen: false, memberName: '', maxAmount: 0, direction: 'owe' });
+    }>({ isOpen: false, memberName: '', memberId: '', maxAmount: 0, direction: 'owe' });
+    const [isSettleSelectionOpen, setIsSettleSelectionOpen] = React.useState(false);
     const [reminderCounts, setReminderCounts] = React.useState<Record<string, number>>({});
-    const swipeableRefs = React.useRef<Record<string, any>>({});
+    const isProcessingAction = React.useRef(false);
+    const [isHistoryExpanded, setIsHistoryExpanded] = React.useState(false);
 
-    const handleSettle = (amount: number) => {
-        const { direction, memberName } = settleModal;
-        const expenseType = direction === 'owe' ? 'owe' : 'receive';
-        let remaining = amount;
+    const handleSettle = async (amount: number) => {
+        const { direction, memberName, memberId } = settleModal;
+        if (!group || !myUid) return;
 
-        setExpenses(prev => {
-            const updated = prev.map(expense => {
-                if (expense.type !== expenseType || remaining <= 0) return expense;
+        const debtorId = direction === 'owe' ? myUid : memberId;
+        const creditorId = direction === 'owe' ? memberId : myUid;
+        const fromName = direction === 'owe' ? 'Tú' : memberName;
 
-                if (expense.userAmount <= remaining) {
-                    remaining -= expense.userAmount;
-                    return { ...expense, userAmount: 0, type: 'paid' as const };
-                } else {
-                    const newAmount = expense.userAmount - remaining;
-                    remaining = 0;
-                    return { ...expense, userAmount: newAmount };
-                }
-            }).filter(e => e.userAmount > 0 || e.type === 'paid');
+        const settlementId = `s${Date.now()}`;
+        const settlementEntry: any = {
+            id: settlementId,
+            name: "Settlement / Pago",
+            description: "Settlement / Pago",
+            amount: amount,
+            duration: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }),
+            paidBy: fromName,
+            paidById: debtorId,
+            totalPaid: amount,
+            type: 'settlement',
+            status: 'settled',
+            userAmount: amount, // For legacy UI 
+            groupId: id as string,
+            date: new Date().toISOString(),
+            createdAt: new Date().toISOString(),
+            splits: { [creditorId]: amount },
+            members: [debtorId, creditorId]
+        };
 
-            // Add settlement record
-            const settlementId = `s${Date.now()}`;
-            const fromName = direction === 'owe' ? 'Tú' : memberName;
-            const toName = direction === 'owe' ? memberName : 'Tú';
-            const settlementEntry = {
-                id: settlementId,
-                name: `${fromName} le pagó a ${toName}`,
-                duration: new Date().toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }),
-                paidBy: fromName,
-                totalPaid: amount,
-                type: 'settlement' as const,
-                userAmount: amount,
-            };
+        try {
+            const batch = writeBatch(db);
+            const expenseRef = doc(db, 'shared_transactions', settlementId);
+            const groupRef = doc(db, 'groups', group.id);
 
-            return [settlementEntry, ...updated];
-        });
+            batch.set(expenseRef, settlementEntry, { merge: true });
+
+            // Using pure exact UID balances mapping 
+            // Creditor is paid, so their balance goes down towards 0
+            batch.update(groupRef, {
+                [`balances.${creditorId}`]: increment(-amount),
+                [`balances.${debtorId}`]: increment(amount)
+            });
+
+            await batch.commit();
+            setSettleModal(prev => ({ ...prev, isOpen: false }));
+        } catch (error) {
+            console.error("Error settling:", error);
+            Alert.alert("Error", "No se pudo procesar el pago");
+        }
     };
 
-    // Un grupo está saldado si NO hay gastos o si en la lógica real la suma de balances es 0. 
-    // Para el mock, checkeamos si algún "member" tiene status diferente a "A mano" o si hay deudas en el historial.
-    const isGroupSettled = React.useMemo(() => {
-        // En este mock, si hay gastos en la lista, asumimos que hay actividad pendiente. 
-        // Si queremos ser estrictos: todos los miembros deben estar "A mano".
-        return expenses.length === 0;
-    }, [expenses]);
 
-    const handleDeleteMember = (member: typeof MOCK_MEMBER_DATA[0]) => {
-        // Validación: Solo se puede eliminar si sus cuentas están saldadas ("A mano" o sin deudas activas)
-        const isSettled = !member.status || member.status === 'A mano';
+    const handleAddMember = (newMember: { name: string; email: string }) => {
+        const member: GroupMember = {
+            id: Date.now().toString(),
+            name: newMember.name,
+            email: newMember.email,
+            initials: newMember.name.charAt(0).toUpperCase(),
+            role: 'member',
+            status: 'A mano'
+        };
+        const updatedMembers = [...members, member];
+
+        if (group) {
+            updateGroup({
+                ...group,
+                membersDetail: updatedMembers,
+                members: [...(group.members || []), member.id]
+            });
+        }
+    };
+
+    const handleDeleteMember = (member: GroupMember) => {
+        // Validación: Solo se puede eliminar si sus cuentas están saldadas
+        const balance = group?.balances?.[member.id] || 0;
+        const isSettled = Math.abs(balance) < 0.01;
 
         if (!isSettled) {
+            const theyOwe = balance < -0.01;
             Alert.alert(
-                "Cuentas Pendientes",
-                `No puedes eliminar a ${member.name} hasta que sus deudas con el grupo estén completamente saldadas.`,
+                "¡No tan rápido! ✋",
+                `${member.name} todavía ${theyOwe ? 'debe dinero al grupo' : 'tiene saldo a favor'}. Primero salda las cuentas para poder eliminarlo.`,
                 [{ text: "Entendido", style: "cancel" }]
             );
             return;
@@ -181,7 +318,16 @@ export default function GroupDetailScreen() {
                 {
                     text: "Eliminar",
                     style: "destructive",
-                    onPress: () => console.log('Eliminando miembro', member.id)
+                    onPress: () => {
+                        const updatedMembers = members.filter(m => m.id !== member.id);
+                        if (group) {
+                            updateGroup({
+                                ...group,
+                                membersDetail: updatedMembers,
+                                members: group.members?.filter(id => id !== member.id) || []
+                            });
+                        }
+                    }
                 }
             ]
         );
@@ -202,9 +348,31 @@ export default function GroupDetailScreen() {
                 {
                     text: "Eliminar",
                     style: "destructive",
-                    onPress: () => {
-                        setExpenses(prev => prev.filter(e => e.id !== expense.id));
-                        setSelectedExpense(null);
+                    onPress: async () => {
+                        if (!group) return;
+                        try {
+                            const batch = writeBatch(db);
+                            const expenseRef = doc(db, 'shared_transactions', expense.id);
+                            const groupRef = doc(db, 'groups', group.id);
+
+                            batch.delete(expenseRef);
+
+                            // Reverse the balance mapping
+                            Object.entries(expense.splits || {}).forEach(([uid, amount]) => {
+                                const splitAmt = Number(amount) || 0;
+                                if (uid === expense.paidById) {
+                                    const netPayer = expense.totalPaid - splitAmt;
+                                    batch.update(groupRef, { [`balances.${uid}`]: increment(-netPayer) });
+                                } else {
+                                    batch.update(groupRef, { [`balances.${uid}`]: increment(splitAmt) });
+                                }
+                            });
+
+                            await batch.commit();
+                        } catch (error) {
+                            console.error("Error deleting expense:", error);
+                            Alert.alert("Error", "No se pudo eliminar el gasto");
+                        }
                     }
                 }
             ]
@@ -229,112 +397,219 @@ export default function GroupDetailScreen() {
                 {
                     text: "Eliminar Grupo",
                     style: "destructive",
-                    onPress: () => {
-                        console.log('Grupo eliminado');
-                        router.back();
+                    onPress: async () => {
+                        if (id) {
+                            await deleteGroup(id as string);
+                            console.log('Grupo eliminado');
+                            router.back();
+                        }
                     }
                 }
             ]
         );
     };
 
-    const renderRightActions = (member: typeof MOCK_MEMBER_DATA[0]) => {
-        return (
-            <TouchableOpacity
-                style={s.deleteActionContainer}
-                onPress={() => handleDeleteMember(member)}
-            >
-                <Trash2 color="#FFFFFF" size={20} />
-            </TouchableOpacity>
-        );
-    };
+    const handleMemberAction = async (member: GroupMember) => {
+        if (isProcessingAction.current) return;
 
-    const renderLeftActions = (member: typeof MOCK_MEMBER_DATA[0]) => {
-        return (
-            <TouchableOpacity
-                style={s.reminderActionContainer}
-                onPress={() => handleSwipeOpen('left', member)}
-            >
-                <Bell color="#FFFFFF" size={20} fill="white" />
-            </TouchableOpacity>
-        );
-    };
+        const isMe = member.id === myUid;
+        if (isMe) return;
 
-    const handleSwipeOpen = (direction: string, member: typeof MOCK_MEMBER_DATA[0]) => {
-        if (direction === 'left') {
-            // Close immediately
-            swipeableRefs.current[member.id]?.close();
+        isProcessingAction.current = true;
 
-            const count = (reminderCounts[member.id] || 0) + 1;
-            setReminderCounts(prev => ({ ...prev, [member.id]: count }));
+        // Feedback háptico fuerte
+        await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
 
-            setTimeout(() => {
-                if (count === 1) {
-                    Alert.alert(
-                        "Recordatorio Enviado 🔔",
-                        `Listo, se le avisó a ${member.name} que te debe lana. ¡A ver si ya paga!`,
-                        [{ text: "Sale" }]
-                    );
-                } else if (count === 2) {
-                    Alert.alert(
-                        "Segundo Recordatorio 🔔🔔",
-                        `Ok ok, se le volvió a avisar a ${member.name}. Ya le llegaron 2 avisos... la presión social hace su trabajo. 😤`,
-                        [{ text: "Eso" }]
-                    );
-                } else {
-                    Alert.alert(
-                        "Ya relájate 😅",
-                        `Yo creo que ${member.name} ya se acordó... o te está evitando. De cualquier forma, ya no le mandamos más. 🫠`,
-                        [{ text: "Ni modo" }]
-                    );
+        // Si las cuentas están simplificadas, recordamos si tiene deudas globales (balance negativo).
+        // Si no están simplificadas, recordamos solo si me debe directamente a mí (saldo neto directo).
+        const memberBalance = group?.balances?.[member.id] || 0;
+        const owesMe = showSimplified
+            ? memberBalance < -0.01
+            : (rawDebtsPerMember[member.id]?.[myUid] || 0) > 0.01;
+
+        const options: AlertButton[] = [
+            {
+                text: "Eliminar del grupo",
+                style: 'destructive',
+                onPress: () => {
+                    isProcessingAction.current = false;
+                    handleDeleteMember(member);
                 }
-            }, 200);
+            },
+            {
+                text: "Cancelar",
+                style: 'cancel',
+                onPress: () => {
+                    isProcessingAction.current = false;
+                }
+            }
+        ];
+
+        if (owesMe) {
+            options.unshift({
+                text: "Enviar recordatorio de pago",
+                style: 'default',
+                onPress: () => {
+                    isProcessingAction.current = false;
+                    const count = (reminderCounts[member.id] || 0) + 1;
+                    setReminderCounts(prev => ({ ...prev, [member.id]: count }));
+
+                    if (count === 1) {
+                        Alert.alert("Recordatorio Enviado 🔔", `Listo, se le avisó a ${member.name} que hay cuentas pendientes.`);
+                    } else if (count === 2) {
+                        Alert.alert("Segundo Recordatorio 🔔🔔", `Se le volvió a avisar a ${member.name}. Ya siente la presión social.`);
+                    } else {
+                        Alert.alert("Aviso Ignorado 😤", `Ya se le avisó varias veces a ${member.name}. A lo mejor ocupa una llamada...`);
+                    }
+                }
+            });
         }
+
+        Alert.alert(
+            member.name,
+            `¿Qué quieres hacer con ${member.name}?`,
+            options,
+            { onDismiss: () => { isProcessingAction.current = false; } }
+        );
     };
 
-    // Calculate per-member balances from expenses
-    const getMemberBalance = (memberName: string) => {
-        const totalOwe = expenses.filter(e => e.type === 'owe').reduce((sum, e) => sum + e.userAmount, 0);
-        const totalReceive = expenses.filter(e => e.type === 'receive').reduce((sum, e) => sum + e.userAmount, 0);
-        if (memberName === 'Tú') {
-            return totalReceive - totalOwe; // positive = you're net positive (owed money)
+    const getDynamicName = React.useCallback((uid?: string) => {
+        if (!uid) return 'Otro';
+        if (uid === myUid) return 'Tú';
+        const member = members.find(m => m.id === uid);
+        return member?.name || 'Otro';
+    }, [members]);
+
+    // Pair-wise balances: cuánto se debe cada par tras cancelar deudas cruzadas.
+    // Caso de prueba: A paga $300 (100 c/u), B paga $150 (50 c/u)
+    // Resultado: B→A: $50, C→A: $100, C→B: $50
+    const rawDebtsPerMember = React.useMemo(() => {
+        // Paso 1: Acumular deudas brutas rawMap[debtor][creditor]
+        const rawMap: Record<string, Record<string, number>> = {};
+
+        expenses.forEach(exp => {
+            if (!exp.splits || !exp.paidById) return;
+            const payerId = exp.paidById;
+            Object.entries(exp.splits as Record<string, number>).forEach(([uid, share]) => {
+                const shareAmt = Number(share) || 0;
+                if (uid !== payerId && shareAmt > 0.005) {
+                    if (!rawMap[uid]) rawMap[uid] = {};
+                    rawMap[uid][payerId] = Math.round(((rawMap[uid][payerId] || 0) + shareAmt) * 100) / 100;
+                }
+            });
+        });
+
+        // Paso 2: Cancelar deudas cruzadas entre cada par → solo queda el saldo neto
+        const netMap: Record<string, Record<string, number>> = {};
+        const seenPairs = new Set<string>();
+
+        Object.keys(rawMap).forEach(a => {
+            Object.keys(rawMap[a]).forEach(b => {
+                const pairKey = [a, b].sort().join('|');
+                if (seenPairs.has(pairKey)) return;
+                seenPairs.add(pairKey);
+
+                const aOwesB = rawMap[a]?.[b] || 0;
+                const bOwesA = rawMap[b]?.[a] || 0;
+                const net = Math.round((aOwesB - bOwesA) * 100) / 100;
+
+                if (net > 0.005) {
+                    // a le debe la diferencia a b
+                    if (!netMap[a]) netMap[a] = {};
+                    netMap[a][b] = net;
+                } else if (net < -0.005) {
+                    // b le debe la diferencia a a
+                    if (!netMap[b]) netMap[b] = {};
+                    netMap[b][a] = Math.abs(net);
+                }
+                // Si net ≈ 0 → están a mano, no se registra nada
+            });
+        });
+
+        return netMap;
+    }, [expenses]);
+
+    const simplifiedDebts = React.useMemo(() => {
+        const balances = { ...(group?.balances || {}) };
+        const debtors: { id: string, amount: number }[] = [];
+        const creditors: { id: string, amount: number }[] = [];
+
+        Object.keys(balances).forEach(uid => {
+            const b = balances[uid] || 0;
+            // Round to 2 decimals
+            const rounded = Math.round(b * 100) / 100;
+            if (rounded < -0.01) debtors.push({ id: uid, amount: Math.abs(rounded) });
+            else if (rounded > 0.01) creditors.push({ id: uid, amount: rounded });
+        });
+
+        debtors.sort((a, b) => b.amount - a.amount);
+        creditors.sort((a, b) => b.amount - a.amount);
+
+        const debts: { from: string, to: string, amount: number }[] = [];
+        let i = 0, j = 0;
+
+        while (i < debtors.length && j < creditors.length) {
+            const debtor = debtors[i];
+            const creditor = creditors[j];
+            const amount = Math.min(debtor.amount, creditor.amount);
+
+            if (amount > 0.01) {
+                debts.push({ from: debtor.id, to: creditor.id, amount });
+            }
+
+            debtor.amount -= amount;
+            creditor.amount -= amount;
+
+            if (debtor.amount < 0.01) i++;
+            if (creditor.amount < 0.01) j++;
         }
-        // For other members: positive = they owe you
-        return totalReceive - totalOwe;
-    };
+
+        return debts;
+    }, [group?.balances]);
+
+    // Deudas para mostrar según la configuración del grupo (Simplificadas o Brutas por pareja)
+    const displayDebts = React.useMemo(() => {
+        if (showSimplified) return simplifiedDebts;
+
+        // Flatten rawDebtsPerMember to Debt[] type
+        const debts: { from: string, to: string, amount: number }[] = [];
+        Object.entries(rawDebtsPerMember).forEach(([debtorId, credMap]) => {
+            Object.entries(credMap).forEach(([creditorId, amount]) => {
+                if (amount > 0.01) {
+                    debts.push({ from: debtorId, to: creditorId, amount });
+                }
+            });
+        });
+        return debts;
+    }, [showSimplified, simplifiedDebts, rawDebtsPerMember]);
+
+    // Derived: My relevant debts for quick actions (used in "Acciones Rápidas")
+    const myDebts = React.useMemo(() => {
+        if (!myUid) return [];
+        return displayDebts.filter(d => d.from === myUid || d.to === myUid);
+    }, [displayDebts, myUid]);
+
+    const handleQuickSettleSelect = React.useCallback(async () => {
+        if (myDebts.length > 0) {
+            await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            setIsSettleSelectionOpen(true);
+        }
+    }, [myDebts]);
+
+    // Un grupo está saldado si no hay deudas simplificadas ni deudas directas pendientes
+    const allSettled = React.useMemo(() => {
+        return simplifiedDebts.length === 0 && Object.keys(rawDebtsPerMember).length === 0;
+    }, [simplifiedDebts, rawDebtsPerMember]);
+
+    const isGroupSettled = React.useMemo(() => {
+        return simplifiedDebts.length === 0;
+    }, [simplifiedDebts]);
+
 
     // En un escenario real, buscaríamos el grupo por ID en una base de datos.
     // For now, read from search params (passed during navigation) with fallback to mock data.
-    const defaultName = (paramName as string)
-        || (id === 'g0' ? 'Prueba' : id === 'g2' ? 'vancouver' : id === 'g1' ? 'Familia' : 'Roomies');
-    const defaultType = (paramType as string)
-        || (id === 'g0' ? 'Viaje' : id === 'g2' ? 'Viaje' : 'Hogar');
-    const defaultAvatar = (paramAvatar as string)
-        || (id === 'g0' ? '#FACC15'
-            : id === 'g2'
-                ? 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=1000'
-                : id === 'g1'
-                    ? 'https://images.unsplash.com/photo-1511895426328-dc8714191300?q=80&w=1000'
-                    : 'https://images.unsplash.com/photo-1517604931442-7e0c8ed2963c?q=80&w=1000');
-
     // Editable state — overrides defaults when user edits
-    const [groupName, setGroupName] = React.useState(defaultName);
-    const [groupType, setGroupType] = React.useState(defaultType);
-    const [groupAvatar, setGroupAvatar] = React.useState(defaultAvatar);
 
-    // Dynamic Colors based on background
-    const isDarkTheme = React.useMemo(() => {
-        if (groupAvatar?.startsWith('http')) return true;
-        const color = groupAvatar || '#000000';
-        return getContrastValue(color) < 128;
-    }, [groupAvatar]);
-
-    const themeColor = React.useMemo(() => {
-        return groupAvatar?.startsWith('http') ? '#F59E0B' : groupAvatar;
-    }, [groupAvatar]);
-
-    const textColor = React.useMemo(() => getContrastColor(groupAvatar), [groupAvatar]);
-    const subtextColor = React.useMemo(() => getContrastColor(groupAvatar, 'rgba(0,0,0,0.5)', 'rgba(255,255,255,0.5)'), [groupAvatar]);
 
     return (
         <View style={{ flex: 1, backgroundColor: colors.background }}>
@@ -419,186 +694,313 @@ export default function GroupDetailScreen() {
                 }}
                 showsVerticalScrollIndicator={false}
             >
-                {/* Miembros del grupo Section */}
-                <View className="mb-10">
+
+                {/* Acciones Rápidas - "Saldar Cuentas" Prominencia */}
+                {myDebts.length > 0 && (
+                    <View className="mb-10">
+                        <Text style={{ color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-4 px-1">Acciones Rápidas</Text>
+                        <TouchableOpacity activeOpacity={0.8} onPress={handleQuickSettleSelect} className="w-full">
+                            <View
+                                style={{
+                                    backgroundColor: isDark ? '#FFFFFF' : '#000000'
+                                }}
+                                className="rounded-[32px] py-6 items-center justify-center"
+                            >
+                                <Text
+                                    style={{ color: isDark ? '#000000' : '#FFFFFF' }}
+                                    className="font-black text-[13px] uppercase tracking-[3px]"
+                                >
+                                    Saldar Cuentas
+                                </Text>
+                            </View>
+                        </TouchableOpacity>
+                    </View>
+                )}
+
+
+                {/* Saldos Netos — por miembro con desglose expandible */}
+                <View className="mb-12">
                     <View className="flex-row justify-between items-center mb-5 px-1">
-                        <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Miembros</Text>
+                        <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Miembros y Saldos</Text>
                         <Pressable
                             onPress={() => setIsInviteModalOpen(true)}
                             style={{ backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }}
-                            className="flex-row items-center px-4 py-2 rounded-2xl border active:opacity-70"
+                            className="flex-row items-center px-3 py-1.5 rounded-2xl border active:opacity-70"
                         >
-                            <Plus color={isDark ? "#E0E0E0" : "#18181B"} size={12} className="mr-1.5" />
-                            <Text style={{ color: isDark ? '#FFFFFF' : '#18181B' }} className="text-[9px] font-black uppercase tracking-widest">Añadir</Text>
+                            <Plus color={isDark ? "#A1A1AA" : "#71717A"} size={11} style={{ marginRight: 4 }} />
+                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[8px] font-black uppercase tracking-widest">Añadir</Text>
                         </Pressable>
                     </View>
 
-                    <View>
-                        {members.map((member) => {
-                            const balance = getMemberBalance(member.name);
-                            const owesYou = member.name !== 'Tú' && balance > 0;
+                    {allSettled && (
+                        <View className="mb-6">
+                            <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className="p-6 rounded-[28px] border border-zinc-900/50 bg-zinc-900/10 items-center justify-center">
+                                <Text style={{ color: isDark ? '#F4F4F5' : '#18181B' }} className="text-[10px] font-bold text-center leading-5 uppercase tracking-[2px] opacity-70">
+                                    ¡Todos a mano! No hay deudas pendientes.
+                                </Text>
+                            </LiquidGlass>
+                        </View>
+                    )}
 
-                            return (
-                                <Swipeable
-                                    ref={(ref: any) => { swipeableRefs.current[member.id] = ref; }}
-                                    key={member.id}
-                                    renderRightActions={() => renderRightActions(member)}
-                                    renderLeftActions={owesYou ? () => renderLeftActions(member) : undefined}
-                                    friction={owesYou ? 3 : 2}
-                                    leftThreshold={80}
-                                    onSwipeableOpen={(direction) => handleSwipeOpen(direction, member)}
-                                    containerStyle={{ marginBottom: 16, overflow: 'visible', zIndex: 10 }}
-                                >
-                                    <View style={{ backgroundColor: isDark ? '#0A0A0A' : '#FFFFFF', borderColor: isDark ? '#27272A' : '#D4D4D8' }} className="border rounded-[28px] flex-row items-center px-5 py-5 shadow-sm">
-                                        <View style={{ backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }} className="w-12 h-12 rounded-full items-center justify-center mr-4 border">
-                                            <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="font-extrabold text-[13px]">{member.initials}</Text>
-                                        </View>
-                                        <View className="flex-1">
-                                            <Text style={{ color: isDark ? '#F4F4F5' : '#18181B' }} className="font-black text-sm tracking-tight mb-1">{member.name}</Text>
-                                            <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[11px] font-medium">{member.email}</Text>
-                                        </View>
-                                        {member.name !== 'Tú' && (
-                                            <View className={`flex-row items-center px-3 py-1.5 rounded-xl border ${balance === 0
-                                                ? isDarkTheme ? 'bg-zinc-900/60 border-zinc-800/60' : 'bg-zinc-100 border-zinc-200'
-                                                : balance > 0
-                                                    ? 'bg-emerald-900/20 border-emerald-800/30'
-                                                    : 'bg-rose-900/20 border-rose-800/30'
-                                                }`}>
-                                                <Text className={`text-[9px] font-black uppercase tracking-widest ${balance === 0
-                                                    ? 'text-zinc-500'
-                                                    : balance > 0
-                                                        ? 'text-emerald-500'
-                                                        : 'text-rose-500'
-                                                    }`}>
-                                                    {balance === 0
-                                                        ? 'A mano'
-                                                        : balance > 0
-                                                            ? `Te debe ${formatCurrency(balance)}`
-                                                            : `Le debes ${formatCurrency(Math.abs(balance))}`
-                                                    }
-                                                </Text>
-                                            </View>
-                                        )}
+                    <View style={{ gap: 20 }}>
+                        {/* ─── GUÍA DE TRANSFERENCIAS (SOLO SI SHOWSIMPLIFIED) ───────────────────────────── */}
+                        {showSimplified && simplifiedDebts.length > 0 && (
+                            <View>
+                                <View style={{ backgroundColor: isDark ? 'rgba(99,102,241,0.1)' : 'rgba(99,102,241,0.05)', borderColor: 'rgba(99,102,241,0.2)' }} className="p-4 mb-3 rounded-[24px] border">
+                                    <View className="flex-row items-center gap-2 mb-1.5">
+                                        <Sparkles color="#818CF8" size={12} />
+                                        <Text className="text-indigo-400 text-[10px] font-black uppercase tracking-widest">Deudas Simplificadas</Text>
                                     </View>
-                                </Swipeable>
-                            );
-                        })}
-                    </View>
-                </View>
-
-                {/* Saldos Netos Section */}
-                <View className="mb-12">
-                    <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-zinc-500 text-[10px] font-black uppercase tracking-[2.5px] mb-5 px-1">Saldos Netos</Text>
-                    {(() => {
-                        const totalOwe = expenses.filter(e => e.type === 'owe').reduce((sum, e) => sum + e.userAmount, 0);
-                        const totalReceive = expenses.filter(e => e.type === 'receive').reduce((sum, e) => sum + e.userAmount, 0);
-
-                        if (totalOwe === 0 && totalReceive === 0) {
-                            return (
-                                <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className="p-8 rounded-[32px] border border-zinc-900/50 bg-zinc-900/10 items-center justify-center">
-                                    <Text style={{ color: isDark ? '#F4F4F5' : '#18181B' }} className="text-[11px] font-bold text-center leading-5 uppercase tracking-tighter opacity-70">
-                                        ¡Todos a mano! No hay deudas pendientes.
+                                    <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] leading-relaxed font-medium">
+                                        Calculamos los saldos netos para que realicen las mínimas transferencias posibles entre ustedes.
                                     </Text>
-                                </LiquidGlass>
-                            );
-                        }
+                                </View>
+                                <View style={{ gap: 8 }}>
+                                    {simplifiedDebts.map((debt, idx) => {
+                                        const iOwe = debt.from === myUid;
+                                        const theyOwe = debt.to === myUid;
+                                        const otherUid = iOwe ? debt.to : debt.from;
+                                        const m = members.find(mem => mem.id === otherUid);
+                                        const fromMember = members.find(mem => mem.id === debt.from);
+                                        const toMember = members.find(mem => mem.id === debt.to);
+                                        if (!fromMember && !toMember) return null;
 
-                        return (
-                            <View style={{ gap: 12 }}>
-                                {/* Main Expandable Balance Card */}
-                                <TouchableOpacity
-                                    activeOpacity={0.9}
-                                    onPress={() => setIsBalanceExpanded(!isBalanceExpanded)}
-                                >
-                                    <LiquidGlass intensity={25} tint={isDark ? 'dark' : 'light'} className="p-6 rounded-[28px] border border-white/10 bg-white/5">
-                                        <View className="flex-row justify-between items-center">
-                                            <View className="flex-row items-center">
-                                                <View className={`w-8 h-8 rounded-full items-center justify-center mr-3 ${isDark ? 'bg-white/10' : 'bg-black/10'}`}>
-                                                    {isBalanceExpanded ? <ChevronDown color={isDark ? "#FFFFFF" : "#000000"} size={16} /> : <ChevronRight color={isDark ? "#FFFFFF" : "#000000"} size={16} />}
-                                                </View>
-                                                <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[11px] font-black uppercase tracking-wider">Balance Neto</Text>
-                                            </View>
-                                            <Text className={`text-xl font-black tracking-tight ${totalReceive - totalOwe >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                                {totalReceive - totalOwe >= 0 ? '+' : ''}{formatCurrency(totalReceive - totalOwe)}
-                                            </Text>
-                                        </View>
-                                    </LiquidGlass>
-                                </TouchableOpacity>
+                                        const canSettle = iOwe || theyOwe;
+                                        const label = iOwe
+                                            ? `Le debes a ${toMember?.name || 'otro'}`
+                                            : theyOwe
+                                                ? `${fromMember?.name || 'otro'} te debe`
+                                                : `${fromMember?.name || '?'} → ${toMember?.name || '?'}`;
 
-                                {/* Expanded Detail Sections */}
-                                {isBalanceExpanded && (
-                                    <View style={{ gap: 10 }}>
-                                        {/* Unified Owed Amount */}
-                                        {totalOwe > 0 && (
+                                        const borderColor = iOwe ? 'border-rose-500/40' : theyOwe ? 'border-emerald-500/40' : 'border-zinc-500/30';
+                                        const bgColor = iOwe ? 'bg-rose-500/10' : theyOwe ? 'bg-emerald-500/10' : 'bg-zinc-500/5';
+                                        const amountColor = iOwe ? '#F87171' : '#34D399';
+
+                                        return (
                                             <TouchableOpacity
-                                                activeOpacity={0.85}
+                                                key={idx}
+                                                activeOpacity={canSettle ? 0.85 : 1}
                                                 onPress={() => {
-                                                    const firstOwe = expenses.find(e => e.type === 'owe' && e.userAmount > 0);
-                                                    if (firstOwe) {
-                                                        setSettleModal({
-                                                            isOpen: true,
-                                                            memberName: firstOwe.paidBy,
-                                                            maxAmount: totalOwe,
-                                                            direction: 'owe'
-                                                        });
-                                                    }
-                                                }}
-                                            >
-                                                <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className="p-5 rounded-[24px] border border-rose-500/40 bg-rose-500/20">
-                                                    <View className="flex-row justify-between items-center">
-                                                        <View style={{ flex: 1 }}>
-                                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[9px] font-black uppercase tracking-[2px] mb-1">Debes en total</Text>
-                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.5)' }} className="text-[10px] font-medium">Saldos agrupados</Text>
-                                                        </View>
-                                                        <View className="items-end">
-                                                            <Text className="text-rose-400 text-lg font-black tracking-tight">{formatCurrency(totalOwe)}</Text>
-                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.4)' }} className="text-[7px] font-black uppercase tracking-wider mt-1">Saldar deuda</Text>
-                                                        </View>
-                                                    </View>
-                                                </LiquidGlass>
-                                            </TouchableOpacity>
-                                        )}
-
-                                        {/* Unified Receive Amount */}
-                                        {totalReceive > 0 && (
-                                            <TouchableOpacity
-                                                activeOpacity={0.85}
-                                                onPress={() => {
+                                                    if (!canSettle || !m) return;
                                                     setSettleModal({
                                                         isOpen: true,
-                                                        memberName: 'admin',
-                                                        maxAmount: totalReceive,
-                                                        direction: 'receive'
+                                                        memberName: m.name,
+                                                        memberId: m.id,
+                                                        maxAmount: debt.amount,
+                                                        direction: iOwe ? 'owe' : 'receive'
                                                     });
                                                 }}
                                             >
-                                                <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className="p-5 rounded-[24px] border border-emerald-500/40 bg-emerald-500/20">
+                                                <LiquidGlass intensity={20} tint={isDark ? 'dark' : 'light'} className={`p-4 rounded-[20px] border ${borderColor} ${bgColor}`}>
                                                     <View className="flex-row justify-between items-center">
                                                         <View style={{ flex: 1 }}>
-                                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[9px] font-black uppercase tracking-[2px] mb-1">Te deben en total</Text>
-                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.7)' : 'rgba(0,0,0,0.5)' }} className="text-[10px] font-medium">Saldos agrupados</Text>
+                                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[9px] font-black uppercase tracking-widest mb-0.5">{label}</Text>
+                                                            {canSettle && (
+                                                                <Text style={{ color: isDark ? 'rgba(255,255,255,0.4)' : 'rgba(0,0,0,0.3)' }} className="text-[8px] font-bold">
+                                                                    Toca para saldar rápido
+                                                                </Text>
+                                                            )}
                                                         </View>
                                                         <View className="items-end">
-                                                            <Text className="text-emerald-400 text-lg font-black tracking-tight">{formatCurrency(totalReceive)}</Text>
-                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.4)' }} className="text-[7px] font-black uppercase tracking-wider mt-1">Cobrar saldo</Text>
+                                                            <Text style={{ color: amountColor }} className="text-base font-black tracking-tight">{formatCurrency(debt.amount)}</Text>
                                                         </View>
                                                     </View>
                                                 </LiquidGlass>
                                             </TouchableOpacity>
-                                        )}
-                                    </View>
-                                )}
+                                        );
+                                    })}
+                                </View>
                             </View>
-                        );
-                    })()}
-                </View >
+                        )}
+
+                        {/* ─── LISTA INTEGRAL DE MIEMBROS ──────────────────────── */}
+                        <View style={{ gap: 10 }}>
+                            {members.map(member => {
+                                const balances = group?.balances || {};
+                                const memberNetBalance = Math.round((balances[member.id] || 0) * 100) / 100;
+                                const isMe = member.id === myUid;
+                                const isExpanded = expandedMemberId === member.id;
+
+                                // Cuánto debe este miembro a otros (usando displayDebts para consistencia con el modo)
+                                const owesArr = displayDebts.filter(d => d.from === member.id);
+                                const owes: Record<string, number> = {};
+                                owesArr.forEach(d => owes[d.to] = d.amount);
+
+                                // Cuánto le deben otros a este miembro (usando displayDebts)
+                                const owedByArr = displayDebts.filter(d => d.to === member.id);
+                                const owedBy: Record<string, number> = {};
+                                owedByArr.forEach(d => owedBy[d.from] = d.amount);
+
+                                const totalOwes = Object.values(owes).reduce((a, b) => a + b, 0);
+                                const totalOwedBy = Object.values(owedBy).reduce((a, b) => a + b, 0);
+                                const hasActivity = totalOwes > 0.01 || totalOwedBy > 0.01;
+
+                                const balanceColor = memberNetBalance > 0.01 ? '#34D399' : memberNetBalance < -0.01 ? '#F87171' : (isDark ? '#71717A' : '#A1A1AA');
+
+                                return (
+                                    <ForceTouchGestureHandler
+                                        key={member.id}
+                                        onGestureEvent={(event: ForceTouchGestureHandlerGestureEvent) => {
+                                            if (event.nativeEvent.force > 0.6 && event.nativeEvent.state === State.ACTIVE) {
+                                                // Evitar múltiples disparos (pero ForceTouch no tiene "onActivate" nativo fácil, se suele usar state)
+                                                handleMemberAction(member);
+                                            }
+                                        }}
+                                        minForce={0}
+                                    >
+                                        <TouchableOpacity
+                                            activeOpacity={hasActivity ? 0.85 : 1}
+                                            delayPressIn={120}
+                                            delayLongPress={280} // Más rápido para simular presión fuerte (Haptic Touch)
+                                            onLongPress={() => handleMemberAction(member)}
+                                            onPress={() => {
+                                                if (!hasActivity) return;
+                                                setExpandedMemberId(isExpanded ? null : member.id);
+                                            }}
+                                            style={{ marginBottom: 10 }}
+                                        >
+
+                                            <LiquidGlass
+                                                intensity={20}
+                                                tint={isDark ? 'dark' : 'light'}
+                                                className={`rounded-[26px] border ${isExpanded ? 'border-white/20' : 'border-white/8'}`}
+                                                style={{ borderColor: isExpanded ? (isDark ? 'rgba(255,255,255,0.15)' : 'rgba(0,0,0,0.12)') : (isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)') }}
+                                            >
+                                                {/* Member Header Row */}
+                                                <View className="p-4 flex-row items-center">
+                                                    {/* Avatar */}
+                                                    <View style={{ backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.08)' }} className="w-11 h-11 rounded-full items-center justify-center mr-3">
+                                                        <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-base font-black">
+                                                            {member.initials || member.name.charAt(0).toUpperCase()}
+                                                        </Text>
+                                                    </View>
+                                                    {/* Name + subtitle */}
+                                                    <View style={{ flex: 1 }}>
+                                                        <View className="flex-row items-center gap-2">
+                                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-sm font-black tracking-tight">
+                                                                {isMe ? 'Tú' : member.name}
+                                                            </Text>
+                                                            {isMe && (
+                                                                <View style={{ backgroundColor: isDark ? 'rgba(99,102,241,0.2)' : 'rgba(99,102,241,0.1)', borderColor: 'rgba(99,102,241,0.3)' }} className="px-2 py-0.5 rounded-full border">
+                                                                    <Text className="text-indigo-400 text-[7px] font-black uppercase tracking-widest">Tú</Text>
+                                                                </View>
+                                                            )}
+                                                        </View>
+                                                        <Text style={{ color: isDark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.3)' }} className="text-[9px] font-black uppercase tracking-[1px] mt-0.5" numberOfLines={1}>
+                                                            {member.email || (!hasActivity ? 'A mano' : (isExpanded ? 'Toca para colapsar' : 'Toca para ver desglose'))}
+                                                        </Text>
+                                                        {member.email && (
+                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.25)' : 'rgba(0,0,0,0.2)' }} className="text-[8px] font-bold mt-0.5">
+                                                                {!hasActivity ? 'A mano' : (isExpanded ? 'Colapsar' : 'Ver desglose')}
+                                                            </Text>
+                                                        )}
+                                                    </View>
+                                                    {/* Net balance */}
+                                                    <View className="items-end">
+                                                        <Text style={{ color: isDark ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.25)' }} className="text-[7px] font-black uppercase tracking-widest mb-0.5">Balance neto</Text>
+                                                        <Text style={{ color: balanceColor }} className="text-base font-black tracking-tight">
+                                                            {memberNetBalance >= 0 ? '+' : ''}{formatCurrency(memberNetBalance)}
+                                                        </Text>
+                                                        {hasActivity && (
+                                                            <ChevronDown
+                                                                size={12}
+                                                                color={isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.25)'}
+                                                                style={{ transform: [{ rotate: isExpanded ? '180deg' : '0deg' }], marginTop: 4 }}
+                                                            />
+                                                        )}
+                                                    </View>
+                                                </View>
+
+                                                {/* Expanded Detail */}
+                                                {isExpanded && (
+                                                    <View style={{ borderTopColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)', borderTopWidth: 1 }} className="px-4 pb-4 pt-3">
+
+                                                        {/* Debe a... */}
+                                                        {Object.entries(owes).length > 0 && (
+                                                            <View className="mb-3">
+                                                                <Text style={{ color: '#F87171' }} className="text-[8px] font-black uppercase tracking-[2px] mb-2">
+                                                                    {isMe ? 'Debes a' : `${member.name} debe a`}
+                                                                </Text>
+                                                                {Object.entries(owes).map(([creditorId, amount]) => {
+                                                                    const creditor = members.find(m => m.id === creditorId);
+                                                                    if (!creditor) return null;
+                                                                    const canSettle = isMe;
+                                                                    return (
+                                                                        <TouchableOpacity
+                                                                            key={creditorId}
+                                                                            activeOpacity={canSettle ? 0.8 : 1}
+                                                                            onPress={() => {
+                                                                                if (!canSettle) return;
+                                                                                setSettleModal({ isOpen: true, memberName: creditor.name, memberId: creditor.id, maxAmount: amount, direction: 'owe' });
+                                                                            }}
+                                                                            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, marginBottom: 4, backgroundColor: isDark ? 'rgba(248,113,113,0.08)' : 'rgba(248,113,113,0.06)', borderWidth: 1, borderColor: 'rgba(248,113,113,0.15)' }}
+                                                                        >
+                                                                            <Text style={{ color: isDark ? '#FECACA' : '#DC2626' }} className="text-[10px] font-bold">
+                                                                                {creditor.id === myUid ? 'a Ti' : `a ${creditor.name}`}
+                                                                            </Text>
+                                                                            <View className="flex-row items-center gap-2">
+                                                                                <Text style={{ color: '#F87171' }} className="text-sm font-black">{formatCurrency(amount)}</Text>
+                                                                                {canSettle && <Text style={{ color: 'rgba(248,113,113,0.6)' }} className="text-[7px] font-black uppercase">Saldar</Text>}
+                                                                            </View>
+                                                                        </TouchableOpacity>
+                                                                    );
+                                                                })}
+                                                            </View>
+                                                        )}
+
+                                                        {/* Le deben... */}
+                                                        {Object.entries(owedBy).length > 0 && (
+                                                            <View>
+                                                                <Text style={{ color: '#34D399' }} className="text-[8px] font-black uppercase tracking-[2px] mb-2">
+                                                                    {isMe ? 'Te deben' : `Le deben a ${member.name}`}
+                                                                </Text>
+                                                                {Object.entries(owedBy).map(([debtorId, amount]) => {
+                                                                    const debtor = members.find(m => m.id === debtorId);
+                                                                    if (!debtor) return null;
+                                                                    const canSettle = debtor.id === myUid;
+                                                                    return (
+                                                                        <TouchableOpacity
+                                                                            key={debtorId}
+                                                                            activeOpacity={canSettle ? 0.8 : 1}
+                                                                            onPress={() => {
+                                                                                if (!canSettle) return;
+                                                                                setSettleModal({ isOpen: true, memberName: member.name, memberId: member.id, maxAmount: amount, direction: 'owe' });
+                                                                            }}
+                                                                            style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 14, marginBottom: 4, backgroundColor: isDark ? 'rgba(52,211,153,0.08)' : 'rgba(52,211,153,0.06)', borderWidth: 1, borderColor: 'rgba(52,211,153,0.15)' }}
+                                                                        >
+                                                                            <Text style={{ color: isDark ? '#6EE7B7' : '#047857' }} className="text-[10px] font-bold">
+                                                                                {debtor.id === myUid ? 'Tú' : debtor.name}
+                                                                            </Text>
+                                                                            <View className="flex-row items-center gap-2">
+                                                                                <Text style={{ color: '#34D399' }} className="text-sm font-black">{formatCurrency(amount)}</Text>
+                                                                                {canSettle && <Text style={{ color: 'rgba(52,211,153,0.6)' }} className="text-[7px] font-black uppercase">Saldar</Text>}
+                                                                            </View>
+                                                                        </TouchableOpacity>
+                                                                    );
+                                                                })}
+                                                            </View>
+                                                        )}
+
+                                                        {!hasActivity && (
+                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)' }} className="text-[10px] font-black uppercase tracking-widest text-center py-2">A mano</Text>
+                                                        )}
+                                                    </View>
+                                                )}
+                                            </LiquidGlass>
+                                        </TouchableOpacity>
+                                    </ForceTouchGestureHandler>
+                                );
+                            })}
+                        </View>
+                    </View>
+                </View>
 
                 {/* Todos los Gastos Section */}
-                < View >
+                <View>
                     <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-6 px-1">Historial de Gastos</Text>
 
                     {
-                        expenses.map((expense) => (
+                        (isHistoryExpanded ? expenses : expenses.slice(0, 3)).map((expense) => (
                             <Pressable
                                 key={expense.id}
                                 onPress={() => expense.type !== 'settlement' && setSelectedExpense(expense)}
@@ -641,7 +1043,7 @@ export default function GroupDetailScreen() {
                                     <Text className="text-zinc-600 text-[10px] font-bold">
                                         {expense.type === 'settlement'
                                             ? expense.duration
-                                            : <>{expense.paidBy} pagó <Text className="text-zinc-400">{formatCurrency(expense.totalPaid)}</Text></>
+                                            : <>{getDynamicName(expense.paidById)} pagó <Text className="text-zinc-400">{formatCurrency(expense.totalPaid)}</Text></>
                                         }
                                     </Text>
                                 </View>
@@ -661,21 +1063,46 @@ export default function GroupDetailScreen() {
                             </Pressable>
                         ))
                     }
-                </View >
-            </ScrollView >
+
+                    {expenses.length > 3 && (
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => setIsHistoryExpanded(!isHistoryExpanded)}
+                            className="flex-row items-center justify-center py-4 mb-4"
+                        >
+                            <Text style={{ color: colors.primary }} className="text-[10px] font-black uppercase tracking-[2px] mr-2">
+                                {isHistoryExpanded ? 'Ver menos' : `Ver más (${expenses.length - 3} adicionales)`}
+                            </Text>
+                            <View style={{ backgroundColor: colors.primary + '20' }} className="w-5 h-5 rounded-full items-center justify-center">
+                                {isHistoryExpanded ? <ChevronDown color={colors.primary} size={10} style={{ transform: [{ rotate: '180deg' }] }} /> : <ChevronDown color={colors.primary} size={10} />}
+                            </View>
+                        </TouchableOpacity>
+                    )}
+                </View>
+            </ScrollView>
 
             {/* Persistent Bottom "Add Expense" Button */}
-            < View style={[s.fabContainer, { bottom: Platform.OS === 'ios' ? 24 : 24 }]} >
-                <View style={[s.fabBackground, { height: Platform.OS === 'ios' ? 60 : 64, backgroundColor: isDark ? '#000000' : '#FFFFFF' }]}>
+            <View style={[s.fabContainer, { bottom: Platform.OS === 'ios' ? 24 : 24 }]}>
+                <View style={[
+                    s.fabBackground,
+                    {
+                        height: Platform.OS === 'ios' ? 60 : 64,
+                        backgroundColor: isDark ? '#000000' : '#FFFFFF',
+                        opacity: members.length <= 1 ? 0.5 : 1
+                    }
+                ]}>
                     <TouchableOpacity
                         activeOpacity={0.7}
-                        onPress={() => setIsAddModalOpen(true)}
+                        onPress={() => members.length > 1 && setIsAddModalOpen(true)}
                         style={s.fabPressable}
+                        disabled={members.length <= 1}
                     >
-                        <Text style={[s.fabText, { fontSize: 13, letterSpacing: 2, color: isDark ? '#FFFFFF' : '#000000' }]}>AÑADIR GASTO</Text>
+                        <Text style={[s.fabText, { fontSize: 13, letterSpacing: 2, color: isDark ? '#FFFFFF' : '#000000' }]}>
+                            {members.length <= 1 ? 'INVITA A ALGUIEN PARA EMPEZAR' : 'AÑADIR GASTO'}
+                        </Text>
                     </TouchableOpacity>
                 </View>
-            </View >
+            </View>
 
             <AddExpenseModal
                 isOpen={isAddModalOpen}
@@ -683,14 +1110,57 @@ export default function GroupDetailScreen() {
                     setIsAddModalOpen(false);
                     setExpenseToEdit(null);
                 }}
-                groupName={groupName as string}
-                members={MOCK_MEMBER_DATA}
+                members={members}
+                groupId={id as string}
+                currentUserId={myUid}
                 expenseToEdit={expenseToEdit}
-                onSave={(data) => {
-                    if (expenseToEdit) {
-                        setExpenses(prev => prev.map(e => e.id === data.id ? data : e));
-                    } else {
-                        setExpenses(prev => [...prev, data]);
+                onSave={async (data) => {
+                    if (!group || !group.id) return;
+                    try {
+                        const batch = writeBatch(db);
+                        const expenseRef = doc(db, 'shared_transactions', data.id);
+                        const groupRef = doc(db, 'groups', group.id);
+
+                        if (expenseToEdit) {
+                            // Reverse old balances
+                            Object.entries(expenseToEdit.splits || {}).forEach(([uid, amount]) => {
+                                const oldSplit = Number(amount) || 0;
+                                if (uid === expenseToEdit.paidById) {
+                                    const netPayer = expenseToEdit.totalPaid - oldSplit;
+                                    batch.update(groupRef, { [`balances.${uid}`]: increment(-netPayer) });
+                                } else {
+                                    batch.update(groupRef, { [`balances.${uid}`]: increment(oldSplit) });
+                                }
+                            });
+                        }
+
+                        // Apply new balances
+                        Object.entries(data.splits || {}).forEach(([uid, amount]) => {
+                            const splitAmt = Number(amount) || 0;
+                            if (uid === data.paidById) {
+                                const netPayer = data.totalPaid - splitAmt;
+                                batch.update(groupRef, {
+                                    [`balances.${uid}`]: increment(netPayer)
+                                });
+                            } else {
+                                batch.update(groupRef, {
+                                    [`balances.${uid}`]: increment(-splitAmt)
+                                });
+                            }
+                        });
+
+                        batch.set(expenseRef, {
+                            ...data,
+                            groupId: group.id,
+                            members: group.members,
+                            description: data.name,
+                            amount: data.totalPaid
+                        }, { merge: true });
+
+                        await batch.commit();
+                    } catch (e) {
+                        console.error(e);
+                        Alert.alert("Error", "No se pudo guardar el gasto");
                     }
                 }}
             />
@@ -699,6 +1169,8 @@ export default function GroupDetailScreen() {
                 isOpen={!!selectedExpense}
                 onClose={() => setSelectedExpense(null)}
                 expense={selectedExpense}
+                currentUserId={myUid}
+                members={members}
                 onEdit={handleEditExpense}
                 onDelete={handleDeleteExpense}
             />
@@ -712,17 +1184,57 @@ export default function GroupDetailScreen() {
                 isOpen={idEditModalOpen}
                 onClose={() => setIsEditModalOpen(false)}
                 isGroupSettled={isGroupSettled}
+                isCreator={isCreator}
                 initialData={{
                     name: groupName,
                     type: groupType,
-                    avatar: groupAvatar
+                    avatar: groupAvatar,
+                    simplifyDebts: group?.simplifyDebts ?? false,
                 }}
-                onSave={(data) => {
-                    setGroupName(data.name);
-                    setGroupType(data.type);
-                    setGroupAvatar(data.avatar);
+                onSave={async (data) => {
+                    if (group) {
+                        try {
+                            if (typeof updateGroup !== 'function') {
+                                console.error("❌ updateGroup is not a function!", updateGroup);
+                                Alert.alert("Error", "No se pudo actualizar el grupo. Intente reiniciar la app.");
+                                return;
+                            }
+                            await updateGroup({
+                                ...group,
+                                name: data.name,
+                                type: data.type,
+                                avatar: data.avatar,
+                                simplifyDebts: data.simplifyDebts,
+                            });
+                            setIsEditModalOpen(false);
+                        } catch (error) {
+                            console.error("❌ Error updating group:", error);
+                            Alert.alert("Error", "Hubo un problema al guardar los cambios.");
+                        }
+                    }
                 }}
                 onDelete={handleDeleteGroup}
+            />
+
+            <SettleSelectionModal
+                isOpen={isSettleSelectionOpen}
+                onClose={() => setIsSettleSelectionOpen(false)}
+                debts={displayDebts}
+                members={members}
+                myUid={myUid}
+                onSelectDebt={(member, amount, direction) => {
+                    setIsSettleSelectionOpen(false);
+                    // Pequeño delay para evitar que los modals choquen en iOS
+                    setTimeout(() => {
+                        setSettleModal({
+                            isOpen: true,
+                            memberName: member.name,
+                            memberId: member.id,
+                            maxAmount: amount,
+                            direction: direction
+                        });
+                    }, 300);
+                }}
             />
 
             <SettlePaymentModal
@@ -733,7 +1245,7 @@ export default function GroupDetailScreen() {
                 direction={settleModal.direction}
                 onSettle={handleSettle}
             />
-        </View >
+        </View>
     );
 }
 
@@ -842,36 +1354,6 @@ const s = StyleSheet.create({
         justifyContent: 'center',
         backgroundColor: 'rgba(244, 63, 94, 0.1)',
         borderRadius: 20,
-    },
-    deleteActionContainer: {
-        backgroundColor: '#F43F5E',
-        justifyContent: 'center',
-        alignItems: 'center',
-        width: 80,
-        borderRadius: 28,
-        marginLeft: 12,
-        shadowColor: '#F43F5E',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-    },
-    reminderActionContainer: {
-        backgroundColor: '#F59E0B',
-        justifyContent: 'center',
-        alignItems: 'center',
-        width: 80,
-        borderRadius: 28,
-        marginRight: 12,
-        shadowColor: '#F59E0B',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-    },
-    reminderActionOuter: {
-        justifyContent: 'center',
-        alignItems: 'center',
-        width: 140,
-        marginRight: 4,
     },
     fabBackground: {
         backgroundColor: '#FFFFFF',

@@ -42,6 +42,10 @@ interface AppState {
   deleteCard: (id: string) => void;
   groups: Group[];
   setGroups: (groups: Group[]) => void;
+  addGroup: (group: Group) => void;
+  updateGroup: (group: Group) => void;
+  deleteGroup: (id: string) => void;
+  deleteExpense: (id: string, groupId: string) => void;
   // Auth state
   user: any | null;
   isAuthenticated: boolean;
@@ -52,6 +56,7 @@ interface AppState {
   persistCard: (card: CreditCard) => Promise<void>;
   persistCommitment: (commitment: Commitment) => Promise<void>;
   persistBucket: () => Promise<void>;
+  persistGroup: (group: Group) => Promise<void>;
   deleteFromFirestore: (collectionName: string, id: string) => Promise<void>;
   applyExtraPayment: (amount: number, strategy: 'snowball' | 'avalanche') => void;
   removeExtraPayment: (commitmentId: string, paymentId: string) => void;
@@ -198,6 +203,44 @@ export const useAppStore = create<AppState>()(
       },
       groups: INITIAL_GROUPS,
       setGroups: (groups) => set({ groups }),
+      addGroup: (group: Group) => {
+        console.log("🏪 Store: Adding group", group.name);
+        const id = group.id || Date.now().toString();
+        const newGroup = { ...group, id };
+        set((state) => ({ groups: [...state.groups, newGroup] }));
+        get().persistGroup(newGroup);
+      },
+      updateGroup: (group: Group) => {
+        console.log("🏪 Store: Updating group", group.id, group.name);
+        set((state) => ({
+          groups: state.groups.map((g) => (g.id === group.id ? group : g))
+        }));
+        get().persistGroup(group);
+      },
+      deleteGroup: (id: string) => {
+        console.log("🏪 Store: Deleting group", id);
+        set((state) => ({
+          groups: state.groups.filter((g) => g.id !== id)
+        }));
+        get().deleteFromFirestore('groups', id);
+      },
+      deleteExpense: (id: string, groupId: string) => {
+        console.log("🏪 Store: Deleting expense", id, "from group", groupId);
+        // Local update
+        set((state) => ({
+          groups: state.groups.map(g => {
+            if (g.id === groupId) {
+              return {
+                ...g,
+                expenses: g.expenses?.filter(e => e.id !== id)
+              };
+            }
+            return g;
+          })
+        }));
+        // Firestore update
+        get().deleteFromFirestore('expenses', id);
+      },
       // Auth implementation
       user: null,
       isAuthenticated: false,
@@ -218,12 +261,10 @@ export const useAppStore = create<AppState>()(
       syncData: async (userId: string) => {
         if (!userId) return () => { };
 
-        // 1. Sync User Document (Root for Incomes, Buckets, Plan, etc.)
+        // 1. Sync User Document
         const userDocUnsub = onSnapshot(doc(db, 'users', userId), (snapshot) => {
           if (snapshot.exists()) {
             const data = snapshot.data();
-            console.log("✅ Syncing User Doc fields...");
-
             if (data.incomes) set({ incomes: data.incomes });
             if (data.buckets) set({ buckets: data.buckets });
             if (data.language) set({ language: data.language });
@@ -234,14 +275,14 @@ export const useAppStore = create<AppState>()(
           }
         });
 
-        // 2. Sync Credit Cards (Root collection)
+        // 2. Sync Credit Cards
         const cardsQuery = query(collection(db, 'creditCards'), where('userId', '==', userId));
         const cardsUnsub = onSnapshot(cardsQuery, (snapshot) => {
           const cards = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as CreditCard[];
           set({ cards });
         });
 
-        // 3. Sync Commitments (Root collection)
+        // 3. Sync Commitments
         const commitmentsQuery = query(collection(db, 'commitments'), where('userId', '==', userId));
         const commitmentsUnsub = onSnapshot(commitmentsQuery, (snapshot) => {
           const commitments = snapshot.docs.map(doc => {
@@ -258,9 +299,15 @@ export const useAppStore = create<AppState>()(
         // 4. Sync Groups (Root collection)
         const groupsQuery = query(collection(db, 'groups'), where('members', 'array-contains', userId));
         const groupsUnsub = onSnapshot(groupsQuery, (snapshot) => {
-          const groups = snapshot.docs.map(doc => ({ ...doc.data(), id: doc.id })) as Group[];
-          set({ groups });
+          const fetchedGroups = snapshot.docs.map(doc => ({
+            ...doc.data(),
+            id: doc.id,
+            createdAt: doc.data().createdAt?.toDate?.() || new Date(),
+          })) as Group[];
+
+          set({ groups: fetchedGroups });
         });
+
 
         return () => {
           userDocUnsub();
@@ -302,9 +349,15 @@ export const useAppStore = create<AppState>()(
       persistGroup: async (group: Group) => {
         const user = get().user;
         if (!user?.uid || !group.id) return;
-        // Groups might have multiple members, for now ensured current user is in members
-        const data = { ...group };
-        await setDoc(doc(db, 'groups', group.id), data);
+
+        // Split group metadata from expenses for modularity
+        const { expenses, ...groupData } = group as any;
+
+        // 1. Persist Group Metadata ONLY. Expenses are now handled natively via Batch Writes in the components.
+        await setDoc(doc(db, 'groups', group.id), {
+          ...groupData,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
       },
       deleteFromFirestore: async (collectionName: string, id: string) => {
         const user = get().user;
@@ -315,8 +368,9 @@ export const useAppStore = create<AppState>()(
         } else if (collectionName === 'buckets') {
           await get().persistBucket();
         } else {
-          // Map internal names to FS root collection names if needed
-          const fsCollection = collectionName === 'cards' ? 'creditCards' : collectionName;
+          const fsCollection = collectionName === 'cards' ? 'creditCards' :
+            collectionName === 'expenses' ? 'shared_transactions' :
+              collectionName;
           await deleteDoc(doc(db, fsCollection, id));
         }
       }
@@ -328,4 +382,7 @@ export const useAppStore = create<AppState>()(
   )
 );
 
-export const getTotalIncome = (incomes: Income[]) => incomes.reduce((sum, i) => sum + i.amount, 0);
+import { normalizeIncomeToMonthly } from '../utils/financeUtils';
+export const getTotalIncome = (incomes: Income[]) =>
+  incomes.reduce((sum, i) => sum + normalizeIncomeToMonthly(i.amount, i.frequency), 0);
+

@@ -53,6 +53,25 @@ export interface FinancialTotals {
 }
 
 /**
+ * Normalizes income to a monthly amount based on frequency.
+ */
+export const normalizeIncomeToMonthly = (amount: number, frequency: Income['frequency']): number => {
+    switch (frequency) {
+        case 'weekly':
+            return (amount * 52) / 12;
+        case 'biweekly':
+            return (amount * 26) / 12;
+        case 'semimonthly':
+            return amount * 2;
+        case 'yearly':
+            return amount / 12;
+        case 'monthly':
+        default:
+            return amount;
+    }
+};
+
+/**
  * Calculates all financial totals for a given month/year.
  * Following the priority:
  * 1. Income - Fixed Costs = Operating Balance
@@ -66,8 +85,9 @@ export const calculateFinancialTotals = (
     targetYear: number = new Date().getFullYear()
 ): FinancialTotals => {
 
-    // 1. Calculate Total Income
-    const totalIncome = incomes.reduce((acc, inc) => acc + inc.amount, 0);
+    // 1. Calculate Total Normalized Income
+    const totalIncome = incomes.reduce((acc, inc) => acc + normalizeIncomeToMonthly(inc.amount, inc.frequency), 0);
+
 
     // 2. Calculate Active Commitments for this month
     const activeCommitments = commitments.filter(c =>
@@ -111,8 +131,9 @@ export const calculateFinancialTotals = (
     const freeToSpend = operatingBalance - bucketsTotal;
 
     // Calculation for progress rings (percentage of total income committed)
+    // Clamped to [0, 100] to prevent visual overflow in ring component
     const totalCommitted = fixedCosts + bucketsTotal;
-    const percentage = totalIncome > 0 ? (totalCommitted / totalIncome) * 100 : 0;
+    const percentage = totalIncome > 0 ? Math.min(100, (totalCommitted / totalIncome) * 100) : 0;
 
     return {
         totalIncome,
@@ -182,9 +203,10 @@ export function calculateDebtProjection(
 
                 if (!isBefore(targetDate, startMonthDate)) {
                     const monthlyRate = (d.annualRate || 0) / 100 / 12;
-                    const interest = d.balance * monthlyRate;
+                    // Round interest to cents to prevent floating-point drift over long simulations
+                    const interest = Math.round(d.balance * monthlyRate * 100) / 100;
                     totalInterest += interest;
-                    d.balance += interest;
+                    d.balance = Math.round((d.balance + interest) * 100) / 100;
                 }
             }
         });
@@ -204,14 +226,14 @@ export function calculateDebtProjection(
                 }
             }
         } else {
-            // Linear Logic: Each debt gets its min payment
+            // Linear Logic: Each debt gets its min payment, capped at remaining balance
             simDebts.forEach(d => {
                 const targetDate = new Date(now.getFullYear(), now.getMonth() + months - 1, 1);
                 const startMonthDate = startOfMonth(d.startDate);
 
                 if (d.balance > 0 && !isBefore(targetDate, startMonthDate)) {
-                    const payment = Math.min(d.balance, d.minPayment);
-                    d.balance -= payment;
+                    const payment = Math.min(d.balance, Math.max(0, d.minPayment));
+                    d.balance = Math.round((d.balance - payment) * 100) / 100;
                 }
             });
         }

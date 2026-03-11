@@ -23,12 +23,14 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
 
     const activeMonths = months === 'Otro' ? customMonths : months;
     const numAmount = parseFloat(amount) || 0;
-    const numMonths = parseInt(activeMonths) || 1;
+    // Guard: numMonths must be >= 1 to avoid division by zero in monthly impact
+    const numMonths = Math.max(1, parseInt(activeMonths) || 1);
     const monthlyImpact = numAmount / numMonths;
 
     const newCommitted = currentCommitted + monthlyImpact;
-    const newPercentage = (newCommitted / monthlyIncome) * 100;
-    const previousPercentage = (currentCommitted / monthlyIncome) * 100;
+    // Guard: avoid Infinity/NaN when monthlyIncome is 0
+    const newPercentage = monthlyIncome > 0 ? (newCommitted / monthlyIncome) * 100 : 0;
+    const previousPercentage = monthlyIncome > 0 ? (currentCommitted / monthlyIncome) * 100 : 0;
     const isDangerous = newPercentage > 70;
 
     const handleClose = () => {
@@ -122,8 +124,8 @@ export function SimulatorModal({ isOpen, onClose, monthlyIncome, currentCommitte
 
                             {/* Progress Bar Comparison */}
                             <View style={{ backgroundColor: isDark ? colors.border : '#E4E4E7' }} className="h-3 rounded-full overflow-hidden flex-row">
-                                <View style={{ width: `${previousPercentage}%`, backgroundColor: isDark ? '#52525B' : '#A1A1AA' }} className="h-full" />
-                                <View style={{ width: `${newPercentage - previousPercentage}%` }} className={`h-full ${isDangerous ? 'bg-red-500' : 'bg-blue-500'}`} />
+                                <View style={{ width: `${Math.min(100, previousPercentage)}%`, backgroundColor: isDark ? '#52525B' : '#A1A1AA' }} className="h-full" />
+                                <View style={{ width: `${Math.min(100 - Math.min(100, previousPercentage), newPercentage - previousPercentage)}%` }} className={`h-full ${isDangerous ? 'bg-red-500' : 'bg-blue-500'}`} />
                             </View>
                             <View className="flex-row justify-between mt-2">
                                 <Text style={{ color: colors.textMuted }} className="text-[10px] uppercase font-bold">Estado Actual</Text>

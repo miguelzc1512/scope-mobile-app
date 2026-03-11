@@ -65,10 +65,41 @@ export interface Bucket {
     color: string;
 }
 
+export interface GroupExpense {
+    id: string;
+    groupId: string;
+    name: string;
+    duration: string;
+    paidBy: string;
+    paidById?: string; // UID of the payer
+    totalPaid: number;
+    type: 'owe' | 'receive' | 'paid' | 'settlement';
+    userAmount: number;
+    date: string;
+    splits?: Record<string, number>;
+    createdAt?: any;
+}
+
+export interface GroupMember {
+    id: string; // UID
+    name: string;
+    email?: string;
+    initials: string;
+    role: 'owner' | 'admin' | 'member';
+    status?: string;
+}
+
 export interface Group {
     id: string;
     name: string;
-    amount: number;
+    amount: number; // Current balance or total?
     avatar: string;
     type: string;
+    members: string[]; // Array of UIDs
+    membersDetail?: GroupMember[];
+    expenses?: GroupExpense[]; // Loaded locally from shared_transactions
+    balances?: Record<string, number>; // Map of UID -> Pre-computed net balance
+    createdAt: any;
+    createdBy: string; // UID
+    simplifyDebts?: boolean; // Global setting: show simplified debt view for all members
 }

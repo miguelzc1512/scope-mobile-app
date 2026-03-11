@@ -14,9 +14,12 @@ interface EditGroupModalProps {
         name: string;
         type: string;
         avatar: string;
+        simplifyDebts?: boolean;
     };
     isGroupSettled: boolean;
+    isCreator: boolean;
 }
+
 
 const PRESET_IMAGES = [
     'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?q=80&w=500&auto=format&fit=crop', // Beach
@@ -42,11 +45,12 @@ const PRESET_COLORS = [
     '#64748B', // Slate
 ];
 
-export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData, isGroupSettled }: EditGroupModalProps) {
+export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData, isGroupSettled, isCreator }: EditGroupModalProps) {
     const { colors, isDark } = useTheme();
     const [name, setName] = React.useState(initialData.name);
     const [type, setType] = React.useState(initialData.type);
     const [selectedImage, setSelectedImage] = React.useState(initialData.avatar);
+    const [simplifyDebts, setSimplifyDebts] = React.useState(initialData.simplifyDebts ?? false);
     const [searchQuery, setSearchQuery] = React.useState('');
     const [isSearching, setIsSearching] = React.useState(false);
     const [searchResults, setSearchResults] = React.useState<string[]>([]);
@@ -56,6 +60,7 @@ export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData,
             setName(initialData.name);
             setType(initialData.type);
             setSelectedImage(initialData.avatar);
+            setSimplifyDebts(initialData.simplifyDebts ?? false);
         }
     }, [isOpen, initialData]);
 
@@ -84,6 +89,7 @@ export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData,
             name,
             type,
             avatar: selectedImage,
+            simplifyDebts,
         });
         onClose();
     };
@@ -171,7 +177,62 @@ export function EditGroupModal({ isOpen, onClose, onSave, onDelete, initialData,
                         </ScrollView>
                     </View>
 
-                    {/* Image Selector */}
+                    {/* Simplify Debts Toggle */}
+                    <View style={s.fieldGroup}>
+                        <Text style={[s.label, { color: isDark ? '#FFFFFF' : '#71717A' }]}>Configuración de Saldos</Text>
+                        <TouchableOpacity
+                            activeOpacity={isCreator ? 0.7 : 1}
+                            onPress={() => {
+                                if (!isCreator) {
+                                    Alert.alert('Solo el creador', 'Solo el creador del grupo puede cambiar esta configuración.');
+                                    return;
+                                }
+                                setSimplifyDebts(prev => !prev);
+                            }}
+                        >
+                            <View style={{
+                                backgroundColor: isDark ? '#111111' : '#F9F9F9',
+                                borderColor: isDark ? '#27272A' : '#E4E4E7',
+                                borderRadius: 20,
+                                borderWidth: 1,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                padding: 16,
+                                opacity: isCreator ? 1 : 0.6,
+                            }}>
+                                <View style={{ flex: 1, marginRight: 12 }}>
+                                    <Text style={{ color: isDark ? '#FFFFFF' : '#18181B', fontWeight: '800', fontSize: 13 }}>
+                                        Simplificar deudas
+                                    </Text>
+                                    <Text style={{ color: isDark ? '#71717A' : '#A1A1AA', fontSize: 10, marginTop: 3, lineHeight: 14 }}>
+                                        {simplifyDebts
+                                            ? 'Activo — todos ven el mínimo de transferencias para saldar todo'
+                                            : 'Desactivado — se muestran las deudas individuales entre pares'}
+                                    </Text>
+                                </View>
+                                {/* Toggle pill */}
+                                <View style={{
+                                    width: 46,
+                                    height: 26,
+                                    borderRadius: 13,
+                                    backgroundColor: simplifyDebts ? '#6366f1' : (isDark ? '#27272A' : '#D4D4D8'),
+                                    justifyContent: 'center',
+                                    paddingHorizontal: 3,
+                                    alignItems: simplifyDebts ? 'flex-end' : 'flex-start',
+                                }}>
+                                    <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF', shadowColor: '#000', shadowOpacity: 0.2, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } }} />
+                                </View>
+                            </View>
+                        </TouchableOpacity>
+                        {!isCreator && (
+                            <Text style={{ color: isDark ? '#3F3F46' : '#A1A1AA', fontSize: 9, fontWeight: '700', textAlign: 'center', marginTop: 6, letterSpacing: 0.5 }}>
+                                SOLO EL CREADOR PUEDE MODIFICAR ESTO
+                            </Text>
+                        )}
+                    </View>
+
+
                     <View style={s.fieldGroup}>
                         <Text style={[s.label, { color: isDark ? '#FFFFFF' : '#71717A' }]}>Imagen de Portada</Text>
 

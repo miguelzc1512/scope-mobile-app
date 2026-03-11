@@ -7,7 +7,7 @@ import * as Haptics from 'expo-haptics';
 import { Lock } from 'lucide-react-native';
 
 import { formatCurrency } from '../../utils/currency';
-import { Commitment } from '../../types';
+import { Commitment, Bucket } from '../../types';
 import { isCommitmentActiveInMonth } from '../../utils/financeUtils';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
@@ -16,10 +16,12 @@ import { PremiumFeatureModal } from '../ui/PremiumFeatureModal';
 
 interface FinancialFreedomChartProps {
     commitments: Commitment[];
+    buckets: Bucket[];
     monthlyIncome: number;
     months?: number;
     onPeriodChange?: (months: number) => void;
 }
+
 
 const ActiveIndicatorLine = ({ xPosition, top, bottom, isDark }: { xPosition: SharedValue<number>, top: number, bottom: number, isDark: boolean }) => {
     const path = useDerivedValue(() => {
@@ -32,7 +34,8 @@ const ActiveIndicatorLine = ({ xPosition, top, bottom, isDark }: { xPosition: Sh
     return <Path path={path} color={isDark ? "rgba(255, 255, 255, 0.15)" : "rgba(0, 0, 0, 0.4)"} strokeWidth={1} style="stroke" />;
 };
 
-export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12, onPeriodChange }: FinancialFreedomChartProps) {
+export function FinancialFreedomChart({ commitments, buckets, monthlyIncome, months = 12, onPeriodChange }: FinancialFreedomChartProps) {
+
     const font = useFont(require('../../assets/fonts/Roboto-Regular.ttf'), 10);
     const { currentPlan } = useAppStore();
     const { isDark } = useTheme();
@@ -75,15 +78,18 @@ export function FinancialFreedomChart({ commitments, monthlyIncome, months = 12,
                 }
             });
 
+            const bucketsTotal = buckets.reduce((acc, b) => acc + (monthlyIncome * (b.percentage / 100)), 0);
+
             result.push({
                 name: i === 0 ? 'Hoy' : monthName,
                 Subscriptions: monthlySubs,
                 Debts: monthlyDebt,
-                Free: Math.max(0, monthlyIncome - monthlyDebt - monthlySubs)
+                Free: Math.max(0, monthlyIncome - monthlyDebt - monthlySubs - bucketsTotal)
             });
         }
         return result;
-    }, [commitments, monthlyIncome, projectionMonths]);
+    }, [commitments, buckets, monthlyIncome, projectionMonths]);
+
 
     useEffect(() => {
         if (!isActive) {
