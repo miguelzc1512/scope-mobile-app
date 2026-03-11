@@ -251,17 +251,38 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                 {/* Footer Actions */}
                 <View className="flex-row gap-4 mt-4 pb-6">
                     <TouchableOpacity
-                        onPress={handleDelete}
+                        onPress={() => {
+                            if (commitment.source === 'hub') {
+                                Alert.alert(
+                                    "Gasto Sincronizado",
+                                    "Este compromiso viene de 'The Hub'. Para borrarlo, debes hacerlo desde el grupo correspondiente.",
+                                    [{ text: "Entendido" }]
+                                );
+                            } else {
+                                handleDelete();
+                            }
+                        }}
+                        style={{ opacity: commitment.source === 'hub' ? 0.5 : 1 }}
                         className="h-14 w-14 bg-red-500/10 border border-red-500/20 rounded-2xl items-center justify-center"
                     >
                         <Trash2 size={24} color="#EF4444" />
                     </TouchableOpacity>
                     <Button
                         variant="secondary"
-                        style={{ backgroundColor: colors.surface }}
+                        style={{ backgroundColor: colors.surface, opacity: commitment.source === 'hub' ? 0.5 : 1 }}
                         className="flex-1 h-14"
                         label="Editar"
-                        onPress={() => onEdit(commitment)}
+                        onPress={() => {
+                            if (commitment.source === 'hub') {
+                                Alert.alert(
+                                    "Gasto Sincronizado",
+                                    "Este compromiso viene de 'The Hub'. Para editarlo, debes hacerlo desde el grupo correspondiente.",
+                                    [{ text: "Entendido" }]
+                                );
+                            } else {
+                                onEdit(commitment);
+                            }
+                        }}
                     >
                         <Pencil size={20} color={isDark ? colors.textPrimary : '#000000'} style={{ marginRight: 8 }} />
                         <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="font-bold">Editar</Text>

@@ -95,7 +95,12 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
                 {commitment.type === 'subscription' ? (
                     <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-xs font-medium">Suscripción Fija</Text>
                 ) : isShared ? (
-                    <Text className="text-xs text-emerald-500 font-bold uppercase tracking-widest" style={{ fontSize: 9 }}>Gasto Compartido</Text>
+                    <View className="flex-row items-center">
+                        <Text className="text-emerald-500 font-bold uppercase tracking-widest" style={{ fontSize: 9 }}>Gasto Compartido</Text>
+                        {commitment.totalMonths && commitment.totalMonths > 1 && (
+                            <Text style={{ color: colors.textSecondary }} className="text-[10px] font-bold ml-2">• Mes {paymentsMade + 1} de {commitment.totalMonths}</Text>
+                        )}
+                    </View>
                 ) : (
                     <View className="flex-row items-center">
                         <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="text-xs" numberOfLines={1}>

@@ -7,6 +7,8 @@ import { BlurView } from 'expo-blur';
 import { doc, getDoc, collection, query, where, onSnapshot, writeBatch, increment, deleteDoc } from 'firebase/firestore';
 import * as Haptics from 'expo-haptics';
 import { db } from '../../services/firebase/firebase';
+import { format, parseISO } from 'date-fns';
+import { es } from 'date-fns/locale';
 import {
     ChevronLeft,
     Trash2,
@@ -24,6 +26,7 @@ import {
     ChevronRight,
     ChevronDown,
     Sparkles,
+    Layers,
 } from 'lucide-react-native';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 import { Modal } from '../../components/ui/Modal';
@@ -223,6 +226,83 @@ export default function GroupDetailScreen() {
     const [reminderCounts, setReminderCounts] = React.useState<Record<string, number>>({});
     const isProcessingAction = React.useRef(false);
     const [isHistoryExpanded, setIsHistoryExpanded] = React.useState(false);
+    const [expandedMSIIds, setExpandedMSIIds] = React.useState<string[]>([]);
+
+    const groupedExpenses = React.useMemo(() => {
+        const result: any[] = [];
+        const msiMap: Record<string, any[]> = {};
+
+        // Sort all expenses by date (most recent first)
+        const sorted = [...fetchedExpenses].sort((a, b) => {
+            const dateA = new Date(a.date).getTime();
+            const dateB = new Date(b.date).getTime();
+            return dateB - dateA;
+        });
+
+        sorted.forEach(exp => {
+            if (exp.parentExpenseId) {
+                if (!msiMap[exp.parentExpenseId]) msiMap[exp.parentExpenseId] = [];
+                msiMap[exp.parentExpenseId].push(exp);
+            } else {
+                result.push(exp);
+            }
+        });
+
+        // Add MSI parent summaries
+        Object.keys(msiMap).forEach(parentId => {
+            const installments = msiMap[parentId].sort((a, b) => (a.installmentIndex || 0) - (b.installmentIndex || 0));
+            const first = installments[0];
+            const totalAmount = installments.reduce((sum, inst) => sum + (inst.totalPaid || 0), 0);
+
+            // Re-insert into result at the position of the most recent installment?
+            // Actually, let's just make a "Group" object
+            result.push({
+                id: parentId,
+                name: first.name.replace(/\s\(\d+\/\d+\)$/, ''), // Remove (1/12) etc
+                type: 'msi_group',
+                totalPaid: Math.round(totalAmount * 100) / 100,
+                duration: `${installments.length} MESES`,
+                date: first.date,
+                isMSI: true,
+                paidById: first.paidById,
+                installments: installments,
+                parentExpenseId: null // It is the parent
+            });
+        });
+
+        return result.sort((a, b) => {
+            const dateA = new Date(a.date).getTime();
+            const dateB = new Date(b.date).getTime();
+            return dateB - dateA;
+        });
+    }, [fetchedExpenses]);
+
+    const calculatedBalances = React.useMemo(() => {
+        const balances: Record<string, number> = {};
+        // Initialize with 0 for all current members
+        members.forEach(m => balances[m.id] = 0);
+
+        fetchedExpenses.forEach(exp => {
+            // Anyone in splits owes money (decrements)
+            Object.entries(exp.splits || {}).forEach(([uid, amount]) => {
+                const amt = Number(amount) || 0;
+                if (balances[uid] === undefined) balances[uid] = 0;
+                balances[uid] -= amt;
+            });
+            // Payer gets back the totalPaid (increments)
+            if (exp.paidById) {
+                if (balances[exp.paidById] === undefined) balances[exp.paidById] = 0;
+                balances[exp.paidById] += Number(exp.totalPaid) || 0;
+            }
+        });
+
+        // Round to 2 decimals to avoid floating point errors
+        Object.keys(balances).forEach(uid => {
+            balances[uid] = Math.round(balances[uid] * 100) / 100;
+        });
+
+        return balances;
+    }, [fetchedExpenses, members]);
 
     const handleSettle = async (amount: number) => {
         const { direction, memberName, memberId } = settleModal;
@@ -259,12 +339,10 @@ export default function GroupDetailScreen() {
 
             batch.set(expenseRef, settlementEntry, { merge: true });
 
-            // Using pure exact UID balances mapping 
-            // Creditor is paid, so their balance goes down towards 0
-            batch.update(groupRef, {
-                [`balances.${creditorId}`]: increment(-amount),
-                [`balances.${debtorId}`]: increment(amount)
-            });
+            batch.set(expenseRef, settlementEntry, { merge: true });
+
+            // No longer need to update balances in Firestore, 
+            // as they are calculated live from the history.
 
             await batch.commit();
             setSettleModal(prev => ({ ...prev, isOpen: false }));
@@ -297,7 +375,7 @@ export default function GroupDetailScreen() {
 
     const handleDeleteMember = (member: GroupMember) => {
         // Validación: Solo se puede eliminar si sus cuentas están saldadas
-        const balance = group?.balances?.[member.id] || 0;
+        const balance = calculatedBalances[member.id] || 0;
         const isSettled = Math.abs(balance) < 0.01;
 
         if (!isSettled) {
@@ -352,21 +430,20 @@ export default function GroupDetailScreen() {
                         if (!group) return;
                         try {
                             const batch = writeBatch(db);
-                            const expenseRef = doc(db, 'shared_transactions', expense.id);
                             const groupRef = doc(db, 'groups', group.id);
 
-                            batch.delete(expenseRef);
+                            const expensesToDelete = expense.type === 'msi_group' ? expense.installments : [expense];
 
-                            // Reverse the balance mapping
-                            Object.entries(expense.splits || {}).forEach(([uid, amount]) => {
-                                const splitAmt = Number(amount) || 0;
-                                if (uid === expense.paidById) {
-                                    const netPayer = expense.totalPaid - splitAmt;
-                                    batch.update(groupRef, { [`balances.${uid}`]: increment(-netPayer) });
-                                } else {
-                                    batch.update(groupRef, { [`balances.${uid}`]: increment(splitAmt) });
-                                }
+                            expensesToDelete.forEach((exp: any) => {
+                                const expenseRef = doc(db, 'shared_transactions', exp.id);
+                                batch.delete(expenseRef);
                             });
+
+                            if (myUid) {
+                                // Cascading delete: Remove associated commitment from personal planner
+                                const commitRef = doc(db, 'commitments', `${myUid}_${expense.id}`);
+                                batch.delete(commitRef);
+                            }
 
                             await batch.commit();
                         } catch (error) {
@@ -422,7 +499,7 @@ export default function GroupDetailScreen() {
 
         // Si las cuentas están simplificadas, recordamos si tiene deudas globales (balance negativo).
         // Si no están simplificadas, recordamos solo si me debe directamente a mí (saldo neto directo).
-        const memberBalance = group?.balances?.[member.id] || 0;
+        const memberBalance = calculatedBalances[member.id] || 0;
         const owesMe = showSimplified
             ? memberBalance < -0.01
             : (rawDebtsPerMember[member.id]?.[myUid] || 0) > 0.01;
@@ -530,7 +607,7 @@ export default function GroupDetailScreen() {
     }, [expenses]);
 
     const simplifiedDebts = React.useMemo(() => {
-        const balances = { ...(group?.balances || {}) };
+        const balances = { ...calculatedBalances };
         const debtors: { id: string, amount: number }[] = [];
         const creditors: { id: string, amount: number }[] = [];
 
@@ -565,7 +642,7 @@ export default function GroupDetailScreen() {
         }
 
         return debts;
-    }, [group?.balances]);
+    }, [calculatedBalances]);
 
     // Deudas para mostrar según la configuración del grupo (Simplificadas o Brutas por pareja)
     const displayDebts = React.useMemo(() => {
@@ -720,16 +797,18 @@ export default function GroupDetailScreen() {
 
                 {/* Saldos Netos — por miembro con desglose expandible */}
                 <View className="mb-12">
-                    <View className="flex-row justify-between items-center mb-5 px-1">
+                    <View className="flex-row items-center justify-between mb-6 px-1">
                         <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Miembros y Saldos</Text>
-                        <Pressable
-                            onPress={() => setIsInviteModalOpen(true)}
-                            style={{ backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }}
-                            className="flex-row items-center px-3 py-1.5 rounded-2xl border active:opacity-70"
-                        >
-                            <Plus color={isDark ? "#A1A1AA" : "#71717A"} size={11} style={{ marginRight: 4 }} />
-                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[8px] font-black uppercase tracking-widest">Añadir</Text>
-                        </Pressable>
+                        <View className="flex-row items-center gap-2">
+                            <Pressable
+                                onPress={() => setIsInviteModalOpen(true)}
+                                style={{ backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: isDark ? '#27272A' : '#E4E4E7' }}
+                                className="flex-row items-center px-4 py-1.5 rounded-full border active:opacity-70"
+                            >
+                                <Plus color={isDark ? "#A1A1AA" : "#71717A"} size={11} style={{ marginRight: 4 }} />
+                                <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[8px] font-black uppercase tracking-widest">Invitar</Text>
+                            </Pressable>
+                        </View>
                     </View>
 
                     {allSettled && (
@@ -816,8 +895,8 @@ export default function GroupDetailScreen() {
                         {/* ─── LISTA INTEGRAL DE MIEMBROS ──────────────────────── */}
                         <View style={{ gap: 10 }}>
                             {members.map(member => {
-                                const balances = group?.balances || {};
-                                const memberNetBalance = Math.round((balances[member.id] || 0) * 100) / 100;
+                                const balances = calculatedBalances;
+                                const memberNetBalance = balances[member.id] || 0;
                                 const isMe = member.id === myUid;
                                 const isExpanded = expandedMemberId === member.id;
 
@@ -999,79 +1078,135 @@ export default function GroupDetailScreen() {
                 <View>
                     <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-6 px-1">Historial de Gastos</Text>
 
-                    {
-                        (isHistoryExpanded ? expenses : expenses.slice(0, 3)).map((expense) => (
-                            <Pressable
-                                key={expense.id}
-                                onPress={() => expense.type !== 'settlement' && setSelectedExpense(expense)}
-                                style={{
-                                    backgroundColor: expense.type === 'settlement'
-                                        ? isDark ? 'rgba(6, 78, 59, 0.2)' : 'rgba(209, 250, 229, 0.5)'
-                                        : isDark ? '#0A0A0A' : '#FFFFFF',
-                                    borderColor: expense.type === 'settlement'
-                                        ? isDark ? 'rgba(6, 78, 59, 0.3)' : 'rgba(16, 185, 129, 0.2)'
-                                        : isDark ? '#27272A' : '#E4E4E7'
-                                }}
-                                className="border rounded-[32px] p-5 flex-row items-center mb-4 shadow-sm active:opacity-90"
-                            >
-                                <View style={{
-                                    backgroundColor: expense.type === 'settlement'
-                                        ? isDark ? 'rgba(6, 78, 59, 0.3)' : '#D1FAE5'
-                                        : isDark ? '#18181B' : '#F4F4F5',
-                                    borderColor: expense.type === 'settlement'
-                                        ? isDark ? 'rgba(6, 78, 59, 0.3)' : '#A7F3D0'
-                                        : isDark ? '#27272A' : '#E4E4E7'
-                                }} className="w-12 h-12 rounded-2xl border items-center justify-center mr-4">
-                                    {expense.type === 'settlement' ? (
-                                        <ArrowRight color="#34D399" size={20} />
-                                    ) : (
-                                        <Receipt color="#71717A" size={20} />
-                                    )}
-                                </View>
+                    <View style={{ gap: 12 }}>
+                        {
+                            (isHistoryExpanded ? groupedExpenses : groupedExpenses.slice(0, 3)).map((item) => {
+                                const isMSIGroup = item.type === 'msi_group';
+                                const isExpanded = expandedMSIIds.includes(item.id);
 
-                                <View className="flex-1">
-                                    <View className="flex-row items-center mb-1">
-                                        <Text style={{ color: expense.type === 'settlement' ? (isDark ? '#6EE7B7' : '#047857') : (isDark ? '#F4F4F5' : '#18181B') }} className="font-black text-sm tracking-tight mr-2 lowercase">
-                                            {expense.name}
-                                        </Text>
-                                        {expense.type !== 'settlement' && (
-                                            <View className="bg-emerald-500/10 px-2 py-0.5 rounded-lg border border-emerald-500/20">
-                                                <Text className="text-emerald-500 text-[7px] font-black uppercase tracking-widest">{expense.duration}</Text>
+                                return (
+                                    <View key={item.id} style={{ marginBottom: isMSIGroup && isExpanded ? 0 : 12 }}>
+                                        <Pressable
+                                            onPress={() => {
+                                                if (isMSIGroup) {
+                                                    setExpandedMSIIds(prev =>
+                                                        prev.includes(item.id)
+                                                            ? prev.filter(id => id !== item.id)
+                                                            : [...prev, item.id]
+                                                    );
+                                                } else if (item.type !== 'settlement') {
+                                                    setSelectedExpense(item);
+                                                }
+                                            }}
+                                            onLongPress={() => {
+                                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => { });
+                                                handleDeleteExpense(item);
+                                            }}
+                                            style={{
+                                                backgroundColor: item.type === 'settlement'
+                                                    ? isDark ? 'rgba(6, 78, 59, 0.2)' : 'rgba(209, 250, 229, 0.5)'
+                                                    : isDark ? '#0A0A0A' : '#FFFFFF',
+                                                borderColor: item.type === 'settlement'
+                                                    ? isDark ? 'rgba(6, 78, 59, 0.3)' : 'rgba(16, 185, 129, 0.2)'
+                                                    : isDark ? '#27272A' : '#E4E4E7'
+                                            }}
+                                            className="border rounded-[32px] p-5 flex-row items-center shadow-sm active:opacity-90"
+                                        >
+                                            <View style={{
+                                                backgroundColor: item.type === 'settlement'
+                                                    ? isDark ? 'rgba(6, 78, 59, 0.3)' : '#D1FAE5'
+                                                    : isDark ? '#18181B' : '#F4F4F5',
+                                                borderColor: item.type === 'settlement'
+                                                    ? isDark ? 'rgba(6, 78, 59, 0.3)' : '#A7F3D0'
+                                                    : isDark ? '#27272A' : '#E4E4E7'
+                                            }} className="w-12 h-12 rounded-2xl border items-center justify-center mr-4">
+                                                {item.type === 'settlement' ? (
+                                                    <ArrowRight color="#34D399" size={20} />
+                                                ) : isMSIGroup ? (
+                                                    <Layers color="#6366F1" size={20} />
+                                                ) : (
+                                                    <Receipt color="#71717A" size={20} />
+                                                )}
+                                            </View>
+
+                                            <View className="flex-1">
+                                                <View className="flex-row items-center mb-1">
+                                                    <Text style={{ color: item.type === 'settlement' ? (isDark ? '#6EE7B7' : '#047857') : (isDark ? '#F4F4F5' : '#18181B') }} className="font-black text-sm tracking-tight mr-2 lowercase">
+                                                        {item.name}
+                                                    </Text>
+                                                    {item.type !== 'settlement' && (
+                                                        <View className={`${isMSIGroup ? 'bg-indigo-500/10 border-indigo-500/20' : 'bg-emerald-500/10 border-emerald-500/20'} px-2 py-0.5 rounded-lg border`}>
+                                                            <Text className={`${isMSIGroup ? 'text-indigo-500' : 'text-emerald-500'} text-[7px] font-black uppercase tracking-widest`}>{item.duration}</Text>
+                                                        </View>
+                                                    )}
+                                                </View>
+                                                <Text className="text-zinc-600 text-[10px] font-bold">
+                                                    {item.type === 'settlement'
+                                                        ? item.duration
+                                                        : <>{getDynamicName(item.paidById)} pagó <Text className="text-zinc-400">{formatCurrency(item.totalPaid)}</Text></>
+                                                    }
+                                                </Text>
+                                            </View>
+
+                                            {isMSIGroup ? (
+                                                <ChevronDown
+                                                    size={16}
+                                                    color={isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)'}
+                                                    style={{ transform: [{ rotate: isExpanded ? '180deg' : '0deg' }] }}
+                                                />
+                                            ) : (
+                                                <View className="items-end">
+                                                    <Text className="text-zinc-500 text-[7px] font-black uppercase tracking-[1.5px] mb-1">
+                                                        {item.type === 'settlement' ? 'PAGO' : item.type === 'owe' ? 'DEBES' : item.type === 'receive' ? 'TE DEBEN' : 'PAGASTE'}
+                                                    </Text>
+                                                    <Text className={`text-base font-black tracking-tighter ${item.type === 'settlement' ? 'text-emerald-400' :
+                                                        item.type === 'owe' ? 'text-rose-500' :
+                                                            item.type === 'receive' ? 'text-emerald-500' : 'text-zinc-700'
+                                                        }`}>
+                                                        {item.type === 'settlement' ? formatCurrency(item.userAmount) :
+                                                            item.type === 'paid' ? '—' : (item.type === 'owe' ? '-' : '+') + formatCurrency(item.userAmount)}
+                                                    </Text>
+                                                </View>
+                                            )}
+                                        </Pressable>
+
+                                        {/* Installment Sub-list */}
+                                        {isMSIGroup && isExpanded && (
+                                            <View style={{ marginLeft: 64, marginTop: 4, gap: 4 }}>
+                                                {item.installments.map((inst: any) => (
+                                                    <TouchableOpacity
+                                                        key={inst.id}
+                                                        onPress={() => setSelectedExpense(inst)}
+                                                        className="flex-row justify-between items-center py-3 px-1 border-b border-zinc-500/5"
+                                                    >
+                                                        <View>
+                                                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] font-black uppercase">
+                                                                PAGO MES {inst.installmentIndex + 1}
+                                                            </Text>
+                                                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-[9px] font-bold mt-0.5">
+                                                                {format(parseISO(inst.date), "dd MMM yyyy", { locale: es })}
+                                                            </Text>
+                                                        </View>
+                                                        <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-xs font-black">
+                                                            {formatCurrency(inst.totalPaid)}
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                ))}
                                             </View>
                                         )}
                                     </View>
-                                    <Text className="text-zinc-600 text-[10px] font-bold">
-                                        {expense.type === 'settlement'
-                                            ? expense.duration
-                                            : <>{getDynamicName(expense.paidById)} pagó <Text className="text-zinc-400">{formatCurrency(expense.totalPaid)}</Text></>
-                                        }
-                                    </Text>
-                                </View>
+                                );
+                            })}
+                    </View>
 
-                                <View className="items-end">
-                                    <Text className="text-zinc-500 text-[7px] font-black uppercase tracking-[1.5px] mb-1">
-                                        {expense.type === 'settlement' ? 'PAGO' : expense.type === 'owe' ? 'DEBES' : expense.type === 'receive' ? 'TE DEBEN' : 'PAGASTE'}
-                                    </Text>
-                                    <Text className={`text-base font-black tracking-tighter ${expense.type === 'settlement' ? 'text-emerald-400' :
-                                        expense.type === 'owe' ? 'text-rose-500' :
-                                            expense.type === 'receive' ? 'text-emerald-500' : 'text-zinc-700'
-                                        }`}>
-                                        {expense.type === 'settlement' ? formatCurrency(expense.userAmount) :
-                                            expense.type === 'paid' ? '—' : (expense.type === 'owe' ? '-' : '+') + formatCurrency(expense.userAmount)}
-                                    </Text>
-                                </View>
-                            </Pressable>
-                        ))
-                    }
-
-                    {expenses.length > 3 && (
+                    {groupedExpenses.length > 3 && (
                         <TouchableOpacity
                             activeOpacity={0.7}
                             onPress={() => setIsHistoryExpanded(!isHistoryExpanded)}
                             className="flex-row items-center justify-center py-4 mb-4"
                         >
                             <Text style={{ color: colors.primary }} className="text-[10px] font-black uppercase tracking-[2px] mr-2">
-                                {isHistoryExpanded ? 'Ver menos' : `Ver más (${expenses.length - 3} adicionales)`}
+                                {isHistoryExpanded ? 'Ver menos' : `Ver más (${groupedExpenses.length - 3} adicionales)`}
                             </Text>
                             <View style={{ backgroundColor: colors.primary + '20' }} className="w-5 h-5 rounded-full items-center justify-center">
                                 {isHistoryExpanded ? <ChevronDown color={colors.primary} size={10} style={{ transform: [{ rotate: '180deg' }] }} /> : <ChevronDown color={colors.primary} size={10} />}
@@ -1079,7 +1214,7 @@ export default function GroupDetailScreen() {
                         </TouchableOpacity>
                     )}
                 </View>
-            </ScrollView>
+            </ScrollView >
 
             {/* Persistent Bottom "Add Expense" Button */}
             <View style={[s.fabContainer, { bottom: Platform.OS === 'ios' ? 24 : 24 }]}>
@@ -1102,7 +1237,7 @@ export default function GroupDetailScreen() {
                         </Text>
                     </TouchableOpacity>
                 </View>
-            </View>
+            </View >
 
             <AddExpenseModal
                 isOpen={isAddModalOpen}
@@ -1122,40 +1257,83 @@ export default function GroupDetailScreen() {
                         const groupRef = doc(db, 'groups', group.id);
 
                         if (expenseToEdit) {
-                            // Reverse old balances
-                            Object.entries(expenseToEdit.splits || {}).forEach(([uid, amount]) => {
-                                const oldSplit = Number(amount) || 0;
-                                if (uid === expenseToEdit.paidById) {
-                                    const netPayer = expenseToEdit.totalPaid - oldSplit;
-                                    batch.update(groupRef, { [`balances.${uid}`]: increment(-netPayer) });
-                                } else {
-                                    batch.update(groupRef, { [`balances.${uid}`]: increment(oldSplit) });
-                                }
-                            });
+                            // No longer need to reverse balances manually, 
+                            // as they are calculated live from the history.
                         }
 
-                        // Apply new balances
-                        Object.entries(data.splits || {}).forEach(([uid, amount]) => {
-                            const splitAmt = Number(amount) || 0;
-                            if (uid === data.paidById) {
-                                const netPayer = data.totalPaid - splitAmt;
-                                batch.update(groupRef, {
-                                    [`balances.${uid}`]: increment(netPayer)
+                        // Apply new transaction (balances will update live)
+
+                        if (data.isMSI && !expenseToEdit) {
+                            const months = data.totalMonths || 1;
+                            const monthlyAmount = data.totalPaid / months;
+                            const monthlyUserAmount = data.userAmount / months;
+
+                            for (let i = 0; i < months; i++) {
+                                const installmentId = `${data.id}_${i}`;
+                                const installmentRef = doc(db, 'shared_transactions', installmentId);
+
+                                const dateObj = new Date(data.date + 'T12:00:00');
+                                dateObj.setMonth(dateObj.getMonth() + i);
+                                if (data.paymentDay) {
+                                    const lastDay = new Date(dateObj.getFullYear(), dateObj.getMonth() + 1, 0).getDate();
+                                    dateObj.setDate(Math.min(data.paymentDay, lastDay));
+                                }
+
+                                const installmentSplits: Record<string, number> = {};
+                                Object.entries(data.splits || {}).forEach(([uid, amt]) => {
+                                    installmentSplits[uid] = (Number(amt) || 0) / months;
                                 });
-                            } else {
-                                batch.update(groupRef, {
-                                    [`balances.${uid}`]: increment(-splitAmt)
+
+                                batch.set(installmentRef, {
+                                    ...data,
+                                    id: installmentId,
+                                    name: `${data.name} (${i + 1}/${months})`,
+                                    totalPaid: monthlyAmount,
+                                    userAmount: monthlyUserAmount,
+                                    splits: installmentSplits,
+                                    date: dateObj.toISOString().split('T')[0],
+                                    groupId: group.id,
+                                    members: group.members,
+                                    description: `${data.name} (${i + 1}/${months})`,
+                                    amount: monthlyAmount,
+                                    installmentIndex: i,
+                                    parentExpenseId: data.id
                                 });
                             }
-                        });
 
-                        batch.set(expenseRef, {
-                            ...data,
-                            groupId: group.id,
-                            members: group.members,
-                            description: data.name,
-                            amount: data.totalPaid
-                        }, { merge: true });
+                            if (myUid) {
+                                // The commitment in the personal planner should only reflect the user's proportional share
+                                // even if they were the payer, as the rest is a 'loan' to others.
+                                const commitmentAmt = data.splits?.[myUid] || 0;
+                                if (commitmentAmt > 0) {
+                                    const commitRef = doc(db, 'commitments', `${myUid}_${data.id}`);
+                                    batch.set(commitRef, {
+                                        userId: myUid,
+                                        name: data.name,
+                                        type: 'debt',
+                                        totalAmount: commitmentAmt,
+                                        monthlyAmount: commitmentAmt / months,
+                                        totalMonths: months,
+                                        startDate: data.date,
+                                        nextPaymentDate: data.date,
+                                        active: true,
+                                        isShared: true,
+                                        source: 'hub',
+                                        groupId: group.id,
+                                        parentExpenseId: data.id,
+                                        createdAt: new Date().toISOString()
+                                    });
+                                }
+                            }
+                        } else {
+                            batch.set(expenseRef, {
+                                ...data,
+                                groupId: group.id,
+                                members: group.members,
+                                description: data.name,
+                                amount: data.totalPaid
+                            }, { merge: true });
+                        }
 
                         await batch.commit();
                     } catch (e) {
@@ -1245,7 +1423,7 @@ export default function GroupDetailScreen() {
                 direction={settleModal.direction}
                 onSettle={handleSettle}
             />
-        </View>
+        </View >
     );
 }
 
