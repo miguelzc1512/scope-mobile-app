@@ -6,6 +6,7 @@ import { es } from 'date-fns/locale';
 import { formatCurrency } from '../../utils/currency';
 import type { Commitment, CreditCard } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
+import { useAppStore } from '../../store/appStore';
 import { COLOR_DEFINITIONS } from '../cards/HolographicCard';
 
 import * as Haptics from 'expo-haptics';
@@ -29,6 +30,7 @@ const getContrastColor = (hexcolor: string) => {
 
 export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: CommitmentItemProps) {
     const { colors, isDark } = useTheme();
+    const { groups } = useAppStore();
     const now = new Date();
     const parsedStart = typeof commitment.startDate === 'string'
         ? parseISO(commitment.startDate as string)
@@ -78,7 +80,9 @@ export function CommitmentItem({ commitment, card, onClick, onEdit, onDelete }: 
             {isShared && (
                 <View className="absolute top-0 right-0 bg-surface-hover px-2.5 py-1 rounded-bl-xl flex-row items-center border-l border-b border-border">
                     <Users color={colors.textSecondary} size={9} style={{ marginRight: 4 }} />
-                    <Text style={{ color: colors.textSecondary }} className="text-[9px] font-extrabold uppercase">THE HUB</Text>
+                    <Text style={{ color: colors.textSecondary, maxWidth: 120 }} className="text-[9px] font-extrabold uppercase" numberOfLines={1}>
+                        {(commitment.groupName || groups?.find(g => g.id === commitment.groupId)?.name) ? `HUB: ${commitment.groupName || groups?.find(g => g.id === commitment.groupId)?.name}`.toUpperCase() : 'THE HUB'}
+                    </Text>
                 </View>
             )}
 

@@ -33,7 +33,7 @@ const getContrastColor = (hexcolor: string) => {
 
 export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdit, onDelete }: CommitmentDetailModalProps) {
     const { colors, isDark } = useTheme();
-    const { removeExtraPayment } = useAppStore();
+    const { removeExtraPayment, groups } = useAppStore();
     if (!commitment) return null;
 
     const start = new Date(commitment.startDate);
@@ -92,8 +92,9 @@ export function CommitmentDetailModal({ isOpen, onClose, commitment, card, onEdi
                         )}
                     </View>
                     <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-2xl font-bold text-center">{commitment.name}</Text>
-                    <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="font-medium uppercase tracking-widest text-xs mt-1">
+                    <Text style={{ color: isDark ? colors.textSecondary : '#000000' }} className="font-medium uppercase tracking-widest text-xs mt-1 text-center">
                         {commitment.type === 'subscription' ? 'Suscripción Mensual' : 'Meses sin Intereses'}
+                        {(commitment.isShared || commitment.source === 'hub') ? ` • ${commitment.groupName || groups?.find(g => g.id === commitment.groupId)?.name || 'THE HUB'}` : ''}
                     </Text>
                 </View>
 

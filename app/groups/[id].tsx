@@ -5,8 +5,9 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BlurView } from 'expo-blur';
 import { doc, getDoc, collection, query, where, onSnapshot, writeBatch, increment, deleteDoc } from 'firebase/firestore';
+import { ref, deleteObject, listAll } from 'firebase/storage';
 import * as Haptics from 'expo-haptics';
-import { db } from '../../services/firebase/firebase';
+import { db, storage } from '../../services/firebase/firebase';
 import { format, parseISO } from 'date-fns';
 import { es } from 'date-fns/locale';
 import {
@@ -118,7 +119,14 @@ export default function GroupDetailScreen() {
         fetchMembers();
     }, [group?.members, group?.membersDetail]);
 
-    const members = fetchedMembers;
+    const members = React.useMemo(() => {
+        return [...fetchedMembers].sort((a, b) => {
+            if (a.id === myUid) return -1;
+            if (b.id === myUid) return 1;
+            return 0;
+        });
+    }, [fetchedMembers, myUid]);
+
 
     const [fetchedExpenses, setFetchedExpenses] = React.useState<any[]>(group?.expenses || []);
 
@@ -430,19 +438,32 @@ export default function GroupDetailScreen() {
                         if (!group) return;
                         try {
                             const batch = writeBatch(db);
-                            const groupRef = doc(db, 'groups', group.id);
-
                             const expensesToDelete = expense.type === 'msi_group' ? expense.installments : [expense];
 
-                            expensesToDelete.forEach((exp: any) => {
+                            // Limpieza de Storage para cada gasto a eliminar
+                            for (const exp of expensesToDelete) {
+                                if (exp.verifications) {
+                                    for (const uid of Object.keys(exp.verifications)) {
+                                        try {
+                                            const storageRef = ref(storage, `groups/${group.id}/proofs/${exp.id}_${uid}`);
+                                            await deleteObject(storageRef);
+                                        } catch (storageErr) {
+                                            // Silently fail if file not found
+                                            console.log("Storage cleanup skip:", storageErr);
+                                        }
+                                    }
+                                }
                                 const expenseRef = doc(db, 'shared_transactions', exp.id);
                                 batch.delete(expenseRef);
-                            });
+                            }
 
-                            if (myUid) {
-                                // Cascading delete: Remove associated commitment from personal planner
-                                const commitRef = doc(db, 'commitments', `${myUid}_${expense.id}`);
-                                batch.delete(commitRef);
+                            // Cascading delete: Remove associated commitments from personal planners for all members
+                            const parentId = expense.type === 'msi_group' ? expense.id : (expense.parentExpenseId || expense.id);
+                            if (group && group.members) {
+                                group.members.forEach(uid => {
+                                    const commitRef = doc(db, 'commitments', `${uid}_${parentId}`);
+                                    batch.delete(commitRef);
+                                });
                             }
 
                             await batch.commit();
@@ -476,9 +497,24 @@ export default function GroupDetailScreen() {
                     style: "destructive",
                     onPress: async () => {
                         if (id) {
-                            await deleteGroup(id as string);
-                            console.log('Grupo eliminado');
-                            router.back();
+                            try {
+                                // 1. Limpiar todo el Storage del grupo (pruebas de pago)
+                                const proofsRef = ref(storage, `groups/${id}/proofs`);
+                                const proofsList = await listAll(proofsRef);
+
+                                const deletePromises = proofsList.items.map(item => deleteObject(item));
+                                await Promise.all(deletePromises);
+
+                                // 2. Eliminar el grupo de Firestore
+                                await deleteGroup(id as string);
+                                console.log('Grupo y archivos eliminados');
+                                router.back();
+                            } catch (error) {
+                                console.error("Error deleting group storage/metadata:", error);
+                                // Aún así intentamos borrar el grupo si falla el storage
+                                await deleteGroup(id as string);
+                                router.back();
+                            }
                         }
                     }
                 }
@@ -775,7 +811,7 @@ export default function GroupDetailScreen() {
                 {/* Acciones Rápidas - "Saldar Cuentas" Prominencia */}
                 {myDebts.length > 0 && (
                     <View className="mb-10">
-                        <Text style={{ color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-4 px-1">Acciones Rápidas</Text>
+
                         <TouchableOpacity activeOpacity={0.8} onPress={handleQuickSettleSelect} className="w-full">
                             <View
                                 style={{
@@ -798,7 +834,9 @@ export default function GroupDetailScreen() {
                 {/* Saldos Netos — por miembro con desglose expandible */}
                 <View className="mb-12">
                     <View className="flex-row items-center justify-between mb-6 px-1">
-                        <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Miembros y Saldos</Text>
+                        <View style={{ backgroundColor: isDark ? '#000000' : '#FFFFFF' }} className="px-3 py-1.5 rounded-full shadow-sm">
+                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Miembros y Saldos</Text>
+                        </View>
                         <View className="flex-row items-center gap-2">
                             <Pressable
                                 onPress={() => setIsInviteModalOpen(true)}
@@ -959,9 +997,9 @@ export default function GroupDetailScreen() {
                                                             <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-sm font-black tracking-tight">
                                                                 {isMe ? 'Tú' : member.name}
                                                             </Text>
-                                                            {isMe && (
-                                                                <View style={{ backgroundColor: isDark ? 'rgba(99,102,241,0.2)' : 'rgba(99,102,241,0.1)', borderColor: 'rgba(99,102,241,0.3)' }} className="px-2 py-0.5 rounded-full border">
-                                                                    <Text className="text-indigo-400 text-[7px] font-black uppercase tracking-widest">Tú</Text>
+                                                            {member.id === group?.createdBy && (
+                                                                <View style={{ backgroundColor: isDark ? 'rgba(99,102,241,0.2)' : 'rgba(99,102,241,0.1)', borderColor: 'rgba(99,102,241,0.3)' }} className="px-2 py-0.5 rounded-full border ml-1">
+                                                                    <Text className="text-indigo-400 text-[7px] font-black uppercase tracking-widest">Admin</Text>
                                                                 </View>
                                                             )}
                                                         </View>
@@ -1061,7 +1099,9 @@ export default function GroupDetailScreen() {
                                                         )}
 
                                                         {!hasActivity && (
-                                                            <Text style={{ color: isDark ? 'rgba(255,255,255,0.3)' : 'rgba(0,0,0,0.3)' }} className="text-[10px] font-black uppercase tracking-widest text-center py-2">A mano</Text>
+                                                            <View style={{ backgroundColor: isDark ? '#000000' : '#FFFFFF' }} className="self-center px-3 py-1.5 rounded-full my-2 shadow-sm">
+                                                                <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-widest text-center">A mano</Text>
+                                                            </View>
                                                         )}
                                                     </View>
                                                 )}
@@ -1076,7 +1116,9 @@ export default function GroupDetailScreen() {
 
                 {/* Todos los Gastos Section */}
                 <View>
-                    <Text style={{ color: isDark ? '#71717A' : '#71717A' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-6 px-1">Historial de Gastos</Text>
+                    <View style={{ backgroundColor: isDark ? '#000000' : '#FFFFFF' }} className="self-start px-3 py-1.5 rounded-full mb-6 ml-1 shadow-sm">
+                        <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Historial de Gastos</Text>
+                    </View>
 
                     <View style={{ gap: 12 }}>
                         {
@@ -1173,25 +1215,70 @@ export default function GroupDetailScreen() {
                                         {/* Installment Sub-list */}
                                         {isMSIGroup && isExpanded && (
                                             <View style={{ marginLeft: 64, marginTop: 4, gap: 4 }}>
-                                                {item.installments.map((inst: any) => (
-                                                    <TouchableOpacity
-                                                        key={inst.id}
-                                                        onPress={() => setSelectedExpense(inst)}
-                                                        className="flex-row justify-between items-center py-3 px-1 border-b border-zinc-500/5"
-                                                    >
-                                                        <View>
-                                                            <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] font-black uppercase">
-                                                                PAGO MES {inst.installmentIndex + 1}
+                                                {item.installments.map((inst: any) => {
+                                                    const splits = inst.splits || {};
+                                                    const verifications = inst.verifications || {};
+                                                    const payerId = inst.paidById;
+
+                                                    let paidCount = 0;
+                                                    let verifyingCount = 0;
+                                                    let pendingCount = 0;
+
+                                                    Object.keys(splits).forEach(uid => {
+                                                        if (uid === payerId) {
+                                                            paidCount++; // Payer is always considered paid
+                                                        } else {
+                                                            const status = verifications[uid]?.status || 'pending';
+                                                            if (status === 'paid') paidCount++;
+                                                            else if (status === 'verifying') verifyingCount++;
+                                                            else pendingCount++;
+                                                        }
+                                                    });
+
+                                                    return (
+                                                        <TouchableOpacity
+                                                            key={inst.id}
+                                                            onPress={() => setSelectedExpense(inst)}
+                                                            className="flex-row justify-between items-center py-3 px-1 border-b border-zinc-500/5"
+                                                        >
+                                                            <View>
+                                                                <Text style={{ color: isDark ? '#A1A1AA' : '#71717A' }} className="text-[10px] font-black uppercase">
+                                                                    PAGO MES {inst.installmentIndex + 1}
+                                                                </Text>
+                                                                <View className="flex-row items-center mt-1 gap-2">
+                                                                    <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-[9px] font-bold">
+                                                                        {format(parseISO(inst.date), "dd MMM yyyy", { locale: es })}
+                                                                    </Text>
+
+                                                                    {/* Status Indicators */}
+                                                                    <View className="flex-row items-center gap-1">
+                                                                        {paidCount > 0 && (
+                                                                            <View style={{ backgroundColor: isDark ? 'rgba(52,211,153,0.1)' : 'rgba(52,211,153,0.15)' }} className="px-1.5 py-0.5 rounded-md flex-row items-center gap-1">
+                                                                                <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: '#10B981' }} />
+                                                                                <Text style={{ color: '#10B981', fontSize: 8, fontWeight: '800' }}>{paidCount}</Text>
+                                                                            </View>
+                                                                        )}
+                                                                        {verifyingCount > 0 && (
+                                                                            <View style={{ backgroundColor: isDark ? 'rgba(245,158,11,0.1)' : 'rgba(245,158,11,0.15)' }} className="px-1.5 py-0.5 rounded-md flex-row items-center gap-1">
+                                                                                <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: '#F59E0B' }} />
+                                                                                <Text style={{ color: '#F59E0B', fontSize: 8, fontWeight: '800' }}>{verifyingCount}</Text>
+                                                                            </View>
+                                                                        )}
+                                                                        {pendingCount > 0 && (
+                                                                            <View style={{ backgroundColor: isDark ? 'rgba(161,161,170,0.1)' : 'rgba(161,161,170,0.15)' }} className="px-1.5 py-0.5 rounded-md flex-row items-center gap-1">
+                                                                                <View style={{ width: 4, height: 4, borderRadius: 2, backgroundColor: '#71717A' }} />
+                                                                                <Text style={{ color: '#71717A', fontSize: 8, fontWeight: '800' }}>{pendingCount}</Text>
+                                                                            </View>
+                                                                        )}
+                                                                    </View>
+                                                                </View>
+                                                            </View>
+                                                            <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-xs font-black">
+                                                                {formatCurrency(inst.totalPaid)}
                                                             </Text>
-                                                            <Text style={{ color: isDark ? colors.textPrimary : '#000000' }} className="text-[9px] font-bold mt-0.5">
-                                                                {format(parseISO(inst.date), "dd MMM yyyy", { locale: es })}
-                                                            </Text>
-                                                        </View>
-                                                        <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-xs font-black">
-                                                            {formatCurrency(inst.totalPaid)}
-                                                        </Text>
-                                                    </TouchableOpacity>
-                                                ))}
+                                                        </TouchableOpacity>
+                                                    );
+                                                })}
                                             </View>
                                         )}
                                     </View>
@@ -1301,14 +1388,13 @@ export default function GroupDetailScreen() {
                                 });
                             }
 
-                            if (myUid) {
-                                // The commitment in the personal planner should only reflect the user's proportional share
-                                // even if they were the payer, as the rest is a 'loan' to others.
-                                const commitmentAmt = data.splits?.[myUid] || 0;
+                            // Create commitments for all involved users
+                            Object.entries(data.splits || {}).forEach(([uid, amt]) => {
+                                const commitmentAmt = Number(amt) || 0;
                                 if (commitmentAmt > 0) {
-                                    const commitRef = doc(db, 'commitments', `${myUid}_${data.id}`);
+                                    const commitRef = doc(db, 'commitments', `${uid}_${data.id}`);
                                     batch.set(commitRef, {
-                                        userId: myUid,
+                                        userId: uid,
                                         name: data.name,
                                         type: 'debt',
                                         totalAmount: commitmentAmt,
@@ -1320,11 +1406,12 @@ export default function GroupDetailScreen() {
                                         isShared: true,
                                         source: 'hub',
                                         groupId: group.id,
+                                        groupName: group.name,
                                         parentExpenseId: data.id,
                                         createdAt: new Date().toISOString()
                                     });
                                 }
-                            }
+                            });
                         } else {
                             batch.set(expenseRef, {
                                 ...data,
@@ -1348,9 +1435,15 @@ export default function GroupDetailScreen() {
                 onClose={() => setSelectedExpense(null)}
                 expense={selectedExpense}
                 currentUserId={myUid}
+                groupId={group?.id}
                 members={members}
                 onEdit={handleEditExpense}
                 onDelete={handleDeleteExpense}
+                onUpdateExpense={(updated) => {
+                    setSelectedExpense(updated);
+                    // Actualizar también en el historial si es necesario, 
+                    // aunque el listener de Firestore lo hará eventualmente.
+                }}
             />
 
             <InviteLinkModal
@@ -1466,7 +1559,9 @@ function InviteLinkModal({ isOpen, onClose, groupId }: { isOpen: boolean, onClos
                         <Share2 color={isDark ? "#A1A1AA" : "#71717A"} size={32} />
                     </View>
 
-                    <Text style={{ color: isDark ? '#71717A' : '#A1A1AA' }} className="text-[10px] font-black uppercase tracking-[2.5px] mb-4">Link de Invitación</Text>
+                    <View style={{ backgroundColor: isDark ? '#000000' : '#FFFFFF' }} className="self-center px-3 py-1.5 rounded-full mb-4 shadow-sm">
+                        <Text style={{ color: isDark ? '#FFFFFF' : '#000000' }} className="text-[10px] font-black uppercase tracking-[2.5px]">Link de Invitación</Text>
+                    </View>
 
                     <View
                         style={{

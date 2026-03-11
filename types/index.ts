@@ -36,6 +36,9 @@ export interface Commitment {
     source?: string; // 'hub' for shared commits
     paymentHistory?: ExtraPayment[];
     totalAmountPaid?: number;
+    groupId?: string;
+    groupName?: string;
+    parentExpenseId?: string;
 }
 
 export interface Income {

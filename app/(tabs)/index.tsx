@@ -25,6 +25,9 @@ import { format } from 'date-fns';
 import { es } from 'date-fns/locale';
 import * as Haptics from 'expo-haptics';
 import { calculateFinancialTotals, isCommitmentActiveInMonth } from '../../utils/financeUtils';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../../services/firebase/firebase';
+import { ExpenseDetailModal } from '../../components/hub/ExpenseDetailModal';
 
 
 
@@ -40,6 +43,10 @@ export default function DashboardScreen() {
     const [showSettings, setShowSettings] = useState(false);
     const [selectedCommitment, setSelectedCommitment] = useState<any>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
+    const [showExpenseModal, setShowExpenseModal] = useState(false);
+    const [selectedHubExpense, setSelectedHubExpense] = useState<any>(null);
+    const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+    const [expenseModalMembers, setExpenseModalMembers] = useState<{ id: string, name: string }[]>([]);
     const [showBreakdown, setShowBreakdown] = useState(false);
     const [editingCommitment, setEditingCommitment] = useState<Commitment | null>(null);
     const [showPremiumModal, setShowPremiumModal] = useState(false);
@@ -84,9 +91,48 @@ export default function DashboardScreen() {
         deleteCommitment(id);
     };
 
-    const handleItemClick = (commit: Commitment) => {
-        setSelectedCommitment(commit);
-        setShowDetailModal(true);
+    const handleItemClick = async (commit: Commitment) => {
+        if (commit.source === 'hub' && commit.parentExpenseId && commit.groupId) {
+            try {
+                // Determine the current installment index based on the month
+                const start = new Date(commit.startDate);
+                const now = new Date();
+                const diffMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+                const index = Math.max(0, diffMonths);
+
+                const installmentId = `${commit.parentExpenseId}_${index}`;
+                const expenseRef = doc(db, 'shared_transactions', installmentId);
+                const docSnap = await getDoc(expenseRef);
+
+                if (docSnap.exists()) {
+                    let membersData: { id: string, name: string }[] = [];
+                    try {
+                        const groupRef = doc(db, 'groups', commit.groupId);
+                        const groupSnap = await getDoc(groupRef);
+                        if (groupSnap.exists()) {
+                            membersData = groupSnap.data().membersDetail || [];
+                        }
+                    } catch (e) {
+                        console.error("Error fetching group members:", e);
+                    }
+
+                    setSelectedHubExpense(docSnap.data());
+                    setSelectedGroupId(commit.groupId);
+                    setExpenseModalMembers(membersData);
+                    setShowExpenseModal(true);
+                } else {
+                    setSelectedCommitment(commit);
+                    setShowDetailModal(true);
+                }
+            } catch (error) {
+                console.error("Error fetching hub expense:", error);
+                setSelectedCommitment(commit);
+                setShowDetailModal(true);
+            }
+        } else {
+            setSelectedCommitment(commit);
+            setShowDetailModal(true);
+        }
     };
 
 
@@ -434,6 +480,16 @@ export default function DashboardScreen() {
                 card={cards.find(c => c.id === selectedCommitment?.cardId)}
                 onEdit={handleEditCommitment}
                 onDelete={handleDeleteCommitment}
+            />
+
+            <ExpenseDetailModal
+                isOpen={showExpenseModal}
+                onClose={() => setShowExpenseModal(false)}
+                expense={selectedHubExpense}
+                currentUserId={user?.uid}
+                groupId={selectedGroupId}
+                members={expenseModalMembers}
+                onUpdateExpense={setSelectedHubExpense}
             />
 
             <UserSettingsModal

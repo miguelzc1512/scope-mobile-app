@@ -17,6 +17,9 @@ import { PLAN_LIMITS } from '../../utils/planLimits';
 import type { Commitment } from '../../types';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 import { getCommitmentsForDate, getMonthHeatmapData, getHeatmapColor, getProximityColor, getNextExpenseDate } from '../../utils/calendarHelpers';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '../../services/firebase/firebase';
+import { ExpenseDetailModal } from '../../components/hub/ExpenseDetailModal';
 
 // Configuración de idioma para el calendario
 LocaleConfig.locales['es'] = {
@@ -29,7 +32,7 @@ LocaleConfig.locales['es'] = {
 LocaleConfig.defaultLocale = 'es';
 
 export default function CalendarScreen() {
-    const { isGhostMode, toggleGhostMode, commitments, cards, incomes, currentPlan } = useAppStore();
+    const { isGhostMode, toggleGhostMode, commitments, cards, incomes, currentPlan, user } = useAppStore();
     const insets = useSafeAreaInsets();
     const { colors, isDark } = useTheme();
 
@@ -51,10 +54,52 @@ export default function CalendarScreen() {
     const [selectedCommitment, setSelectedCommitment] = useState<Commitment | null>(null);
     const [showDetailModal, setShowDetailModal] = useState(false);
     const [showPremiumModal, setShowPremiumModal] = useState(false);
+    const [showExpenseModal, setShowExpenseModal] = useState(false);
+    const [selectedHubExpense, setSelectedHubExpense] = useState<any>(null);
+    const [selectedGroupId, setSelectedGroupId] = useState<string>('');
+    const [expenseModalMembers, setExpenseModalMembers] = useState<{ id: string, name: string }[]>([]);
 
-    const handleItemClick = (item: Commitment) => {
-        setSelectedCommitment(item);
-        setShowDetailModal(true);
+    const handleItemClick = async (item: Commitment) => {
+        if (item.source === 'hub' && item.parentExpenseId && item.groupId) {
+            try {
+                const start = new Date(item.startDate);
+                const now = new Date();
+                const diffMonths = (now.getFullYear() - start.getFullYear()) * 12 + (now.getMonth() - start.getMonth());
+                const index = Math.max(0, diffMonths);
+
+                const installmentId = `${item.parentExpenseId}_${index}`;
+                const expenseRef = doc(db, 'shared_transactions', installmentId);
+                const docSnap = await getDoc(expenseRef);
+
+                if (docSnap.exists()) {
+                    let membersData: { id: string, name: string }[] = [];
+                    try {
+                        const groupRef = doc(db, 'groups', item.groupId);
+                        const groupSnap = await getDoc(groupRef);
+                        if (groupSnap.exists()) {
+                            membersData = groupSnap.data().membersDetail || [];
+                        }
+                    } catch (e) {
+                        console.error("Error fetching group members:", e);
+                    }
+
+                    setSelectedHubExpense(docSnap.data());
+                    setSelectedGroupId(item.groupId);
+                    setExpenseModalMembers(membersData);
+                    setShowExpenseModal(true);
+                } else {
+                    setSelectedCommitment(item);
+                    setShowDetailModal(true);
+                }
+            } catch (error) {
+                console.error("Error fetching hub expense:", error);
+                setSelectedCommitment(item);
+                setShowDetailModal(true);
+            }
+        } else {
+            setSelectedCommitment(item);
+            setShowDetailModal(true);
+        }
     };
 
     // Calculate heatmap data for the current visible month
@@ -419,6 +464,16 @@ export default function CalendarScreen() {
                 card={cards.find(c => c.id === selectedCommitment?.cardId)}
                 onEdit={() => setShowDetailModal(false)}
                 onDelete={() => setShowDetailModal(false)}
+            />
+
+            <ExpenseDetailModal
+                isOpen={showExpenseModal}
+                onClose={() => setShowExpenseModal(false)}
+                expense={selectedHubExpense}
+                currentUserId={user?.uid}
+                groupId={selectedGroupId}
+                members={expenseModalMembers}
+                onUpdateExpense={setSelectedHubExpense}
             />
         </View>
     );

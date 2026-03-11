@@ -1,38 +1,149 @@
 import * as React from 'react';
-import { View, Text, ScrollView, Pressable } from 'react-native';
-import { Receipt, Users, Calendar, Banknote, Edit3, Trash2, CreditCard } from 'lucide-react-native';
+import { View, Text, ScrollView, Pressable, Image, ActivityIndicator, Alert } from 'react-native';
+import { Receipt, Users, Calendar, Banknote, Edit3, Trash2, CreditCard, Camera, CheckCircle2, Clock, Eye, AlertCircle } from 'lucide-react-native';
 import { Modal } from '../ui/Modal';
 import { LiquidGlass } from '../ui/LiquidGlass';
 import { formatCurrency } from '../../utils/currency';
 import { useTheme } from '../../context/ThemeContext';
+import * as ImagePicker from 'expo-image-picker';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { doc, updateDoc } from 'firebase/firestore';
+import { storage, db } from '../../services/firebase/firebase';
 
 interface ExpenseDetailModalProps {
     isOpen: boolean;
     onClose: () => void;
     expense: any | null;
     currentUserId?: string;
+    groupId?: string; // Necesario para la ruta de storage
     members?: { id: string; name: string }[];
     onEdit?: (expense: any) => void;
     onDelete?: (expense: any) => void;
+    onUpdateExpense?: (updatedExpense: any) => void; // Para actualizar la UI localmente
 }
 
-export function ExpenseDetailModal({ isOpen, onClose, expense, currentUserId, members = [], onEdit, onDelete }: ExpenseDetailModalProps) {
+export function ExpenseDetailModal({
+    isOpen,
+    onClose,
+    expense,
+    currentUserId,
+    groupId,
+    members = [],
+    onEdit,
+    onDelete,
+    onUpdateExpense
+}: ExpenseDetailModalProps) {
     const { isDark } = useTheme();
-    if (!expense) return null;
-
-    // El creador es quien pagó el gasto (comparado con el UID real del usuario actual)
-    const isCreator = !!currentUserId && expense.paidById === currentUserId;
+    const [isUploading, setIsUploading] = React.useState(false);
+    const [viewingProof, setViewingProof] = React.useState<string | null>(null);
 
     // Formatear la fecha real del gasto
     const formattedDate = React.useMemo(() => {
-        if (!expense.date) return 'Sin fecha';
+        if (!expense?.date) return 'Sin fecha';
         try {
             const d = new Date(expense.date);
             return d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
         } catch {
             return expense.date;
         }
-    }, [expense.date]);
+    }, [expense?.date]);
+
+    if (!expense) return null;
+
+    // El creador es quien pagó el gasto (comparado con el UID real del usuario actual)
+    const isCreator = !!currentUserId && expense.paidById === currentUserId;
+
+    // Verificaciones
+    const verifications = expense.verifications || {};
+
+    const handlePickImage = async () => {
+        try {
+            const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ['images'],
+                allowsEditing: true,
+                quality: 0.7,
+            });
+
+            if (!result.canceled && result.assets[0].uri && groupId && currentUserId) {
+                await handleUploadProof(result.assets[0].uri);
+            }
+        } catch (error) {
+            console.error('Error picking image:', error);
+            Alert.alert('Error', 'No se pudo seleccionar la imagen');
+        }
+    };
+
+    const handleUploadProof = async (uri: string) => {
+        if (!groupId || !currentUserId || !expense.id) return;
+
+        setIsUploading(true);
+        try {
+            const blob: Blob = await new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                xhr.onload = function () {
+                    resolve(xhr.response);
+                };
+                xhr.onerror = function (e) {
+                    console.error("XHR error:", e);
+                    reject(new TypeError("Network request failed"));
+                };
+                xhr.responseType = "blob";
+                xhr.open("GET", uri, true);
+                xhr.send(null);
+            });
+
+            // Ruta: groups/{groupId}/proofs/{expenseId}_{uid}
+            const storageRef = ref(storage, `groups/${groupId}/proofs/${expense.id}_${currentUserId}`);
+            await uploadBytes(storageRef, blob);
+            const downloadUrl = await getDownloadURL(storageRef);
+
+            const expenseRef = doc(db, 'shared_transactions', expense.id);
+            const newVerifications = {
+                ...verifications,
+                [currentUserId]: {
+                    status: 'verifying',
+                    proofUrl: downloadUrl,
+                    updatedAt: new Date().toISOString()
+                }
+            };
+
+            await updateDoc(expenseRef, { verifications: newVerifications });
+            onUpdateExpense?.({ ...expense, verifications: newVerifications });
+
+            Alert.alert('Éxito', 'Comprobante subido correctamente. El pagador lo revisará pronto.');
+        } catch (error) {
+            console.error('Error uploading proof:', error);
+            Alert.alert('Error', 'Hubo un fallo al subir el comprobante');
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleVerifyPayment = async (uid: string, action: 'paid' | 'pending') => {
+        if (!expense.id) return;
+
+        try {
+            const expenseRef = doc(db, 'shared_transactions', expense.id);
+            const newVerifications = {
+                ...verifications,
+                [uid]: {
+                    ...verifications[uid],
+                    status: action,
+                    updatedAt: new Date().toISOString()
+                }
+            };
+
+            await updateDoc(expenseRef, { verifications: newVerifications });
+            onUpdateExpense?.({ ...expense, verifications: newVerifications });
+
+            if (action === 'paid') {
+                Alert.alert('Verificado', 'Has marcado este pago como completado.');
+            }
+        } catch (error) {
+            console.error('Error verifying payment:', error);
+            Alert.alert('Error', 'No se pudo actualizar el estado del pago');
+        }
+    };
 
     // Splits reales
     const splits: Record<string, number> = expense.splits || {};
@@ -42,6 +153,14 @@ export function ExpenseDetailModal({ isOpen, onClose, expense, currentUserId, me
     const border = isDark ? '#27272A' : '#E4E4E7';
     const textMain = isDark ? '#F4F4F5' : '#18181B';
     const textMuted = isDark ? '#71717A' : '#A1A1AA';
+
+    const getStatusConfig = (status?: string) => {
+        switch (status) {
+            case 'paid': return { color: '#10B981', label: 'Pagado', icon: CheckCircle2, bg: 'rgba(16,185,129,0.1)' };
+            case 'verifying': return { color: '#F59E0B', label: 'Verificando', icon: Clock, bg: 'rgba(245,158,11,0.1)' };
+            default: return { color: textMuted, label: 'Pendiente', icon: Clock, bg: 'rgba(113,113,122,0.1)' };
+        }
+    };
 
     return (
         <Modal
@@ -108,47 +227,106 @@ export function ExpenseDetailModal({ isOpen, onClose, expense, currentUserId, me
                             <CreditCard color={textMuted} size={14} style={{ marginRight: 6 }} />
                             <Text style={{ color: textMuted }} className="font-black text-[9px] uppercase tracking-[2px]">Desglose por persona</Text>
                         </View>
-                        {Object.entries(splits).map(([uid, amt], i) => {
-                            const isMe = uid === currentUserId;
-                            const isPayer = uid === expense.paidById;
-                            const member = members.find(m => m.id === uid);
-                            const displayName = isMe ? 'Tú' : (member?.name || 'Miembro');
-                            const initial = displayName.charAt(0).toUpperCase();
-                            return (
-                                <View key={uid} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 8, borderTopWidth: i > 0 ? 1 : 0, borderTopColor: border }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                                        <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: isPayer ? (isDark ? 'rgba(99,102,241,0.2)' : 'rgba(99,102,241,0.1)') : (isDark ? '#18181B' : '#F4F4F5'), borderWidth: 1, borderColor: isPayer ? 'rgba(99,102,241,0.3)' : border, alignItems: 'center', justifyContent: 'center' }}>
-                                            <Text style={{ color: isPayer ? '#A5B4FC' : textMuted, fontSize: 11, fontWeight: '800' }}>{initial}</Text>
-                                        </View>
-                                        <View>
-                                            <Text style={{ color: isMe ? textMain : textMuted, fontWeight: '700', fontSize: 13 }}>
-                                                {displayName}
+                        {Object.entries(splits)
+                            .sort(([uidA], [uidB]) => {
+                                if (uidA === currentUserId) return -1;
+                                if (uidB === currentUserId) return 1;
+                                return 0;
+                            })
+                            .map(([uid, amt], i) => {
+                                const isMe = uid === currentUserId;
+                                const isPayer = uid === expense.paidById;
+                                const verification = verifications[uid];
+                                const status = isPayer ? 'paid' : (verification?.status || 'pending');
+                                const statusCfg = getStatusConfig(status);
+                                const member = members.find(m => m.id === uid);
+                                const displayName = isMe ? 'Tú' : (member?.name || 'Miembro');
+                                const initial = displayName.charAt(0).toUpperCase();
+
+                                return (
+                                    <View key={uid} style={{ borderTopWidth: i > 0 ? 1 : 0, borderTopColor: border, paddingVertical: 12 }}>
+                                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                                                <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: isPayer ? (isDark ? 'rgba(99,102,241,0.2)' : 'rgba(99,102,241,0.1)') : (isDark ? '#18181B' : '#F4F4F5'), borderWidth: 1, borderColor: isPayer ? 'rgba(99,102,241,0.3)' : border, alignItems: 'center', justifyContent: 'center' }}>
+                                                    <Text style={{ color: isPayer ? '#A5B4FC' : textMuted, fontSize: 13, fontWeight: '800' }}>{initial}</Text>
+                                                </View>
+                                                <View>
+                                                    <View className="flex-row items-center gap-2">
+                                                        <Text style={{ color: isMe ? textMain : textMuted, fontWeight: '700', fontSize: 14 }}>
+                                                            {displayName}
+                                                        </Text>
+                                                        <View style={{ backgroundColor: statusCfg.bg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                                                            <statusCfg.icon color={statusCfg.color} size={8} />
+                                                            <Text style={{ color: statusCfg.color, fontSize: 8, fontWeight: '900', textTransform: 'uppercase' }}>{statusCfg.label}</Text>
+                                                        </View>
+                                                    </View>
+                                                    {isPayer && (
+                                                        <Text style={{ color: '#A5B4FC', fontSize: 9, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 }}>pagó todo</Text>
+                                                    )}
+                                                </View>
+                                            </View>
+                                            <Text style={{ color: isPayer ? '#A5B4FC' : textMain, fontWeight: '800', fontSize: 16 }}>
+                                                {formatCurrency(Number(amt) || 0)}
                                             </Text>
-                                            {isPayer && (
-                                                <Text style={{ color: '#A5B4FC', fontSize: 9, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 1 }}>pagó</Text>
-                                            )}
                                         </View>
+
+                                        {/* Acciones de Verificación */}
+                                        {!isPayer && (
+                                            <View className="flex-row mt-3 pl-11 gap-2">
+                                                {/* Si soy yo y está pendiente, puedo subir */}
+                                                {isMe && status === 'pending' && (
+                                                    <Pressable
+                                                        onPress={handlePickImage}
+                                                        disabled={isUploading}
+                                                        style={{ backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: border }}
+                                                    >
+                                                        {isUploading ? <ActivityIndicator size="small" color={textMain} /> : <Camera color={textMain} size={14} />}
+                                                        <Text style={{ color: textMain, fontSize: 10, fontWeight: '800' }}>SUBIR COMPROBANTE</Text>
+                                                    </Pressable>
+                                                )}
+
+                                                {/* Si hay comprobante, cualquiera puede verlo (o al menos el pagador y yo) */}
+                                                {verification?.proofUrl && (
+                                                    <Pressable
+                                                        onPress={() => setViewingProof(verification.proofUrl)}
+                                                        style={{ backgroundColor: 'rgba(99,102,241,0.1)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: 'rgba(99,102,241,0.2)' }}
+                                                    >
+                                                        <Eye color="#A5B4FC" size={14} />
+                                                        <Text style={{ color: '#A5B4FC', fontSize: 10, fontWeight: '800' }}>VER COMPROBANTE</Text>
+                                                    </Pressable>
+                                                )}
+
+                                                {/* Si soy el creador y está verificando, puedo validar */}
+                                                {isCreator && status === 'verifying' && (
+                                                    <Pressable
+                                                        onPress={() => handleVerifyPayment(uid, 'paid')}
+                                                        style={{ backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' }}
+                                                    >
+                                                        <CheckCircle2 color="#10B981" size={14} />
+                                                        <Text style={{ color: '#10B981', fontSize: 10, fontWeight: '800' }}>VALIDAR PAGO</Text>
+                                                    </Pressable>
+                                                )}
+                                            </View>
+                                        )}
                                     </View>
-                                    <Text style={{ color: isPayer ? '#A5B4FC' : textMain, fontWeight: '800', fontSize: 15 }}>
-                                        {formatCurrency(Number(amt) || 0)}
-                                    </Text>
-                                </View>
-                            );
-                        })}
+                                );
+                            })}
                     </View>
                 )}
 
                 {/* Acciones — solo visible para el creador */}
                 {isCreator ? (
                     <View className="flex-row gap-4 mb-4">
-                        <Pressable
-                            onPress={() => { onClose(); onEdit?.(expense); }}
-                            style={{ flex: 1, flexDirection: 'row', backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: border, borderWidth: 1, alignItems: 'center', justifyContent: 'center', padding: 18, borderRadius: 24 }}
-                            android_ripple={{ color: 'rgba(255,255,255,0.05)' }}
-                        >
-                            <Edit3 color={textMain} size={17} style={{ marginRight: 8 }} />
-                            <Text style={{ color: textMain }} className="font-black text-xs uppercase tracking-widest">Editar</Text>
-                        </Pressable>
+                        {(!expense.isMSI && !expense.parentExpenseId) && (
+                            <Pressable
+                                onPress={() => { onClose(); onEdit?.(expense); }}
+                                style={{ flex: 1, flexDirection: 'row', backgroundColor: isDark ? '#18181B' : '#F4F4F5', borderColor: border, borderWidth: 1, alignItems: 'center', justifyContent: 'center', padding: 18, borderRadius: 24 }}
+                                android_ripple={{ color: 'rgba(255,255,255,0.05)' }}
+                            >
+                                <Edit3 color={textMain} size={17} style={{ marginRight: 8 }} />
+                                <Text style={{ color: textMain }} className="font-black text-xs uppercase tracking-widest">Editar</Text>
+                            </Pressable>
+                        )}
 
                         <Pressable
                             onPress={() => onDelete?.(expense)}
@@ -169,6 +347,33 @@ export function ExpenseDetailModal({ isOpen, onClose, expense, currentUserId, me
 
                 <View className="h-8" />
             </ScrollView>
+
+            {/* Visualizador de Comprobante */}
+            {viewingProof && (
+                <Modal
+                    isOpen={!!viewingProof}
+                    onClose={() => setViewingProof(null)}
+                    title="Comprobante de Pago"
+                    description="Imagen subida por el deudor"
+                >
+                    <View className="items-center justify-center p-4">
+                        <Image
+                            source={{ uri: viewingProof }}
+                            style={{ width: '100%', height: 400, borderRadius: 24 }}
+                            resizeMode="contain"
+                        />
+                        <Pressable
+                            className="mt-6 w-full py-4 rounded-2xl items-center"
+                            style={{ backgroundColor: filterColor }}
+                            onPress={() => setViewingProof(null)}
+                        >
+                            <Text className="text-white font-bold uppercase tracking-widest text-xs">Cerrar</Text>
+                        </Pressable>
+                    </View>
+                </Modal>
+            )}
         </Modal>
     );
 }
+
+const filterColor = '#6366F1';
