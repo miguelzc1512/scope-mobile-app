@@ -11,7 +11,9 @@ import {
   onSnapshot,
   query,
   where,
-  updateDoc
+  updateDoc,
+  getDocs,
+  writeBatch
 } from 'firebase/firestore';
 
 interface AppState {
@@ -60,6 +62,9 @@ interface AppState {
   deleteFromFirestore: (collectionName: string, id: string) => Promise<void>;
   applyExtraPayment: (amount: number, strategy: 'snowball' | 'avalanche') => void;
   removeExtraPayment: (commitmentId: string, paymentId: string) => void;
+  isBiometricsEnabled: boolean;
+  setBiometricsEnabled: (enabled: boolean) => void;
+  purgeUserData: () => Promise<void>;
 }
 
 // Initial data is now empty to avoid mocks
@@ -76,6 +81,8 @@ export const useAppStore = create<AppState>()(
       toggleGhostMode: () => set((state) => ({ isGhostMode: !state.isGhostMode })),
       language: 'es',
       setLanguage: (lang) => set({ language: lang }),
+      isBiometricsEnabled: false,
+      setBiometricsEnabled: (enabled) => set({ isBiometricsEnabled: enabled }),
       incomes: INITIAL_INCOMES,
       setIncomes: (incomes) => set({ incomes }),
       addIncome: (income) => {
@@ -372,6 +379,52 @@ export const useAppStore = create<AppState>()(
             collectionName === 'expenses' ? 'shared_transactions' :
               collectionName;
           await deleteDoc(doc(db, fsCollection, id));
+        }
+      },
+      purgeUserData: async () => {
+        const user = get().user;
+        if (!user?.uid) return;
+
+        const uid = user.uid;
+        const batch = writeBatch(db);
+
+        try {
+          // 1. Delete Credit Cards
+          const cardsQuery = query(collection(db, 'creditCards'), where('userId', '==', uid));
+          const cardsSnap = await getDocs(cardsQuery);
+          cardsSnap.forEach((d) => batch.delete(d.ref));
+
+          // 2. Delete Commitments
+          const commitmentsQuery = query(collection(db, 'commitments'), where('userId', '==', uid));
+          const commitmentsSnap = await getDocs(commitmentsQuery);
+          commitmentsSnap.forEach((d) => batch.delete(d.ref));
+
+          // 3. Update Groups (remove member)
+          // Note: In a real app we might want to delete the group if they are the only member
+          const groupsQuery = query(collection(db, 'groups'), where('members', 'array-contains', uid));
+          const groupsSnap = await getDocs(groupsQuery);
+          
+          groupsSnap.forEach((d) => {
+            const groupData = d.data();
+            const newMembers = groupData.members.filter((mUid: string) => mUid !== uid);
+            if (newMembers.length === 0) {
+              batch.delete(d.ref);
+            } else {
+              batch.update(d.ref, { members: newMembers });
+            }
+          });
+
+          // 4. Delete main user document
+          batch.delete(doc(db, 'users', uid));
+
+          // Commit all deletions
+          await batch.commit();
+          
+          // Clear local state
+          get().logout();
+        } catch (error) {
+          console.error("❌ purgeUserData error:", error);
+          throw error;
         }
       }
     }),

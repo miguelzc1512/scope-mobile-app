@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, Image, Platform, Dimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Image, Platform, Dimensions, Linking } from 'react-native';
 import { MotiView, AnimatePresence } from 'moti';
 import { useTheme } from '../context/ThemeContext';
 import { useAppStore } from '../store/appStore';
@@ -383,7 +383,7 @@ export default function AuthScreen() {
 
                             <View className="mt-8">
                                 <Text style={{ color: colors.textMuted }} className="text-center text-[10px] leading-4 px-8">
-                                    By continuing, you agree to our <Text className="underline">Terms</Text> and <Text className="underline">Privacy Policy</Text>.
+                                    By continuing, you agree to our <Text className="underline" onPress={() => Linking.openURL('https://scope-finance.com/terms')}>Terms</Text> and <Text className="underline" onPress={() => Linking.openURL('https://scope-finance.com/privacy')}>Privacy Policy</Text>.
                                 </Text>
                             </View>
                         </MotiView>
