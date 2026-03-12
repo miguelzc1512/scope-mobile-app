@@ -26,7 +26,12 @@ import * as AuthSession from 'expo-auth-session';
 WebBrowser.maybeCompleteAuthSession();
 
 const ScopeLogo = ({ color, size = 120 }: { color: string, size?: number }) => (
-    <Svg width={size} height={size} viewBox="0 0 354.4 354.6">
+    <Svg 
+        width={size} 
+        height={size} 
+        viewBox="0 0 354.4 354.6"
+        preserveAspectRatio="xMidYMid meet"
+    >
         <Path 
             fill={color} 
             d="M308.2,57.9l-33.3,33.3c20.3,23,32.6,53.1,32.6,86.1,0,72-58.4,130.3-130.3,130.3s-63.2-12.3-86.1-32.6l-33.3,33.3c31.5,28.7,73.4,46.3,119.4,46.3,97.9,0,177.3-79.4,177.3-177.3s-17.5-87.9-46.3-119.4h0Z"
