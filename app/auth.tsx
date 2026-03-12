@@ -343,7 +343,7 @@ export default function AuthScreen() {
                             animate={{ opacity: 1, translateY: 0 }}
                             exit={{ opacity: 0, translateY: 50 }}
                             transition={{ type: 'timing', duration: 800, delay: 200 }}
-                            className="w-full px-8 absolute top-[60%]"
+                            className="w-full px-8 absolute bottom-10"
                         >
                             <Text style={{ color: colors.textMuted }} className="text-center text-xs font-bold uppercase tracking-[3px] mb-8">Continuar con</Text>
 
