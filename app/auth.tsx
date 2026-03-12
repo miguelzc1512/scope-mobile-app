@@ -25,6 +25,23 @@ import * as AuthSession from 'expo-auth-session';
 
 WebBrowser.maybeCompleteAuthSession();
 
+const ScopeLogo = ({ color, size = 120 }: { color: string, size?: number }) => (
+    <Svg width={size} height={size} viewBox="0 0 354.4 354.6">
+        <Path 
+            fill={color} 
+            d="M308.2,57.9l-33.3,33.3c20.3,23,32.6,53.1,32.6,86.1,0,72-58.4,130.3-130.3,130.3s-63.2-12.3-86.1-32.6l-33.3,33.3c31.5,28.7,73.4,46.3,119.4,46.3,97.9,0,177.3-79.4,177.3-177.3s-17.5-87.9-46.3-119.4h0Z"
+        />
+        <Path 
+            fill={color} 
+            d="M177.1,47c33.6,0,64.2,12.7,87.3,33.6l33.2-33.2C266,18,223.7,0,177.1,0,81.4,0,3.4,76,0,170.9h47c3.3-69,60.3-123.9,130.2-123.9Z"
+        />
+        <Path 
+            fill={color} 
+            d="M47.1,185.8H0c2,43.2,19.5,82.3,47.1,112l33.2-33.2c-19.1-21.1-31.3-48.6-33.3-78.8h0Z"
+        />
+    </Svg>
+);
+
 const AppleLogo = ({ color }: { color: string }) => (
     <Svg width="22" height="22" viewBox="0 0 384 512">
         <Path
@@ -322,10 +339,7 @@ export default function AuthScreen() {
                     }}
                     className="items-center"
                 >
-                    <Image
-                        source={require('../assets/icon.png')}
-                        style={{ width: 120, height: 120, borderRadius: 24 }}
-                    />
+                    <ScopeLogo color={isDark ? '#FFFFFF' : '#000000'} size={120} />
                     <MotiView
                         from={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
