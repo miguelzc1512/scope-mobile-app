@@ -39,6 +39,7 @@ import { DeleteAccountModal } from './DeleteAccountModal';
 import { formatCurrency } from '../../utils/currency';
 import { exportDataToExcel } from '../../utils/exportUtils';
 import * as Haptics from 'expo-haptics';
+import { NotificationService } from '../../services/notifications/NotificationService';
 
 interface UserSettingsModalProps {
     isOpen: boolean;
@@ -110,7 +111,9 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
         logout,
         setSubscriptionModalOpen,
         isBiometricsEnabled,
-        setBiometricsEnabled
+        setBiometricsEnabled,
+        notificationPreferences,
+        updateNotificationPreferences
     } = useAppStore();
     const { preference, setPreference, colors, isDark } = useTheme();
     const [isIncomeModalOpen, setIsIncomeModalOpen] = React.useState(false);
@@ -346,6 +349,106 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                     </TouchableOpacity>
                 </AccordionSection>
 
+                {/* Notifications Accordion */}
+                <AccordionSection
+                    title="Notificaciones"
+                    icon={<Bell size={18} color={colors.textPrimary} />}
+                    isExpanded={expandedSection === 'notifications'}
+                    onToggle={() => toggleSection('notifications')}
+                    colors={colors}
+                >
+                    <View className="px-4 py-2">
+                        {/* Preference Toggles */}
+                        <View className="space-y-1">
+                            <View className="flex-row items-center justify-between py-3">
+                                <View className="flex-1 mr-4">
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Hub Colaborativo</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Gastos compartidos y actividad de grupos</Text>
+                                </View>
+                                <Switch
+                                    value={notificationPreferences.hub}
+                                    onValueChange={(val) => updateNotificationPreferences({ hub: val })}
+                                    trackColor={{ false: colors.border, true: colors.textPrimary }}
+                                    thumbColor={notificationPreferences.hub ? colors.background : '#f4f3f4'}
+                                />
+                            </View>
+
+                            <View style={{ borderTopWidth: 1, borderTopColor: colors.border }} className="flex-row items-center justify-between py-3">
+                                <View className="flex-1 mr-4">
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Tarjetas de Crédito</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Recordatorios de fechas de corte y pago</Text>
+                                </View>
+                                <Switch
+                                    value={notificationPreferences.cards}
+                                    onValueChange={(val) => updateNotificationPreferences({ cards: val })}
+                                    trackColor={{ false: colors.border, true: colors.textPrimary }}
+                                    thumbColor={notificationPreferences.cards ? colors.background : '#f4f3f4'}
+                                />
+                            </View>
+
+                            <View style={{ borderTopWidth: 1, borderTopColor: colors.border }} className="flex-row items-center justify-between py-3">
+                                <View className="flex-1 mr-4">
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Planner (Buckets)</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Alertas cuando llegas a límites de gasto</Text>
+                                </View>
+                                <Switch
+                                    value={notificationPreferences.planner}
+                                    onValueChange={(val) => updateNotificationPreferences({ planner: val })}
+                                    trackColor={{ false: colors.border, true: colors.textPrimary }}
+                                    thumbColor={notificationPreferences.planner ? colors.background : '#f4f3f4'}
+                                />
+                            </View>
+
+                            <View style={{ borderTopWidth: 1, borderTopColor: colors.border }} className="flex-row items-center justify-between py-3">
+                                <View className="flex-1 mr-4">
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Resumen Mensual</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Balance libre al inicio de cada mes</Text>
+                                </View>
+                                <Switch
+                                    value={notificationPreferences.monthlySummary}
+                                    onValueChange={(val) => updateNotificationPreferences({ monthlySummary: val })}
+                                    trackColor={{ false: colors.border, true: colors.textPrimary }}
+                                    thumbColor={notificationPreferences.monthlySummary ? colors.background : '#f4f3f4'}
+                                />
+                            </View>
+                        </View>
+
+                        <Text style={{ color: colors.textMuted }} className="text-[10px] mt-6 mb-2 uppercase tracking-widest font-bold">
+                            Prueba de Conexión
+                        </Text>
+                        <TouchableOpacity
+                            style={{ backgroundColor: colors.surfaceHover }}
+                            className="flex-row items-center justify-between p-4 rounded-2xl"
+                            onPress={async () => {
+                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                                const success = await NotificationService.sendTestNotification(auth.currentUser?.uid || '');
+                                if (success) {
+                                    Alert.alert("Éxito", "Se ha enviado una notificación de prueba. Debería llegar en unos segundos.");
+                                } else {
+                                    Alert.alert("Error", "No se pudo enviar la notificación. Asegúrate de que los permisos estén habilitados y tengas conexión.");
+                                }
+                            }}
+                        >
+                            <View className="flex-row items-center">
+                                <View style={{ backgroundColor: colors.background }} className="p-2 rounded-lg mr-3">
+                                    <Bell size={16} color={colors.textPrimary} />
+                                </View>
+                                <View>
+                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Probar Notificación</Text>
+                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Enviar push inmediata a este iPhone</Text>
+                                </View>
+                            </View>
+                            <ChevronRight size={16} color={colors.textMuted} />
+                        </TouchableOpacity>
+
+                        <View className="mt-4 p-3 rounded-xl border border-dashed" style={{ borderColor: colors.border }}>
+                            <Text style={{ color: colors.textMuted }} className="text-[11px] leading-4">
+                                <Text className="font-bold">Nota:</Text> No recibirás notificaciones de tus propias acciones (gastos que tú mismo agregues). Para probar notificaciones de grupo, usa otra cuenta.
+                            </Text>
+                        </View>
+                    </View>
+                </AccordionSection>
+
                 {/* Data Accordion */}
                 <AccordionSection
                     title="Datos y Almacenamiento"
@@ -399,7 +502,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                     onToggle={() => toggleSection('support')}
                     colors={colors}
                 >
-                    <TouchableOpacity 
+                    <TouchableOpacity
                         className="flex-row items-center justify-between p-4"
                         onPress={() => Linking.openURL('https://scope-finance.com/faq')}
                     >
@@ -428,7 +531,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                         className="flex-row items-center justify-between p-4"
                         style={{ borderTopWidth: 1, borderTopColor: colors.border }}
                         onPress={() => {
-                            const url = Platform.OS === 'ios' 
+                            const url = Platform.OS === 'ios'
                                 ? 'https://apps.apple.com/app/scope' // Placeholder
                                 : 'market://details?id=com.scope.app'; // Placeholder
                             Linking.openURL(url).catch(() => {

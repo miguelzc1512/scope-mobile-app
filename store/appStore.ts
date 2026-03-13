@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { NotificationService } from '../services/notifications/NotificationService';
 import { Commitment, Bucket, Income, CreditCard, Group } from '../types';
 import { db } from '../services/firebase/firebase';
 import {
@@ -15,6 +16,13 @@ import {
   getDocs,
   writeBatch
 } from 'firebase/firestore';
+
+export interface NotificationPreferences {
+  hub: boolean;
+  cards: boolean;
+  planner: boolean;
+  monthlySummary: boolean;
+}
 
 interface AppState {
   isGhostMode: boolean;
@@ -65,6 +73,8 @@ interface AppState {
   isBiometricsEnabled: boolean;
   setBiometricsEnabled: (enabled: boolean) => void;
   purgeUserData: () => Promise<void>;
+  notificationPreferences: NotificationPreferences;
+  updateNotificationPreferences: (prefs: Partial<NotificationPreferences>) => Promise<void>;
 }
 
 // Initial data is now empty to avoid mocks
@@ -83,6 +93,23 @@ export const useAppStore = create<AppState>()(
       setLanguage: (lang) => set({ language: lang }),
       isBiometricsEnabled: false,
       setBiometricsEnabled: (enabled) => set({ isBiometricsEnabled: enabled }),
+      notificationPreferences: {
+        hub: true,
+        cards: true,
+        planner: true,
+        monthlySummary: true,
+      },
+      updateNotificationPreferences: async (prefs) => {
+        const newPrefs = { ...get().notificationPreferences, ...prefs };
+        set({ notificationPreferences: newPrefs });
+        
+        const user = get().user;
+        if (user?.uid) {
+          await updateDoc(doc(db, 'users', user.uid), {
+            notificationPreferences: newPrefs
+          });
+        }
+      },
       incomes: INITIAL_INCOMES,
       setIncomes: (incomes) => set({ incomes }),
       addIncome: (income) => {
@@ -132,6 +159,10 @@ export const useAppStore = create<AppState>()(
           buckets: state.buckets.map((b) => {
             if (b.id === id) {
               const updated = { ...b, ...bucketData };
+              // Check for 80% threshold alert
+              if (updated.percentage >= 80 && (b.percentage < 80)) {
+                NotificationService.sendBucketAlert(updated.name, updated.percentage);
+              }
               return updated;
             }
             return b;
@@ -146,10 +177,12 @@ export const useAppStore = create<AppState>()(
         const newCard = { ...card, id };
         set((state) => ({ cards: [...state.cards, newCard] }));
         get().persistCard(newCard);
+        NotificationService.scheduleCardNotifications(newCard);
       },
       updateCard: (card) => {
         set((state) => ({ cards: state.cards.map(c => c.id === card.id ? card : c) }));
         get().persistCard(card);
+        NotificationService.scheduleCardNotifications(card);
       },
       deleteCard: (id) => {
         set((state) => ({ cards: state.cards.filter(c => c.id !== id) }));
@@ -275,6 +308,7 @@ export const useAppStore = create<AppState>()(
             if (data.incomes) set({ incomes: data.incomes });
             if (data.buckets) set({ buckets: data.buckets });
             if (data.language) set({ language: data.language });
+            if (data.notificationPreferences) set({ notificationPreferences: data.notificationPreferences });
             if (data.plan) {
               const planMap: any = { 'free': 'Gratis', 'pro': 'Pro', 'ultimate': 'Elite' };
               set({ currentPlan: planMap[data.plan] || 'Gratis' });

@@ -13,6 +13,7 @@ import {
 import { formatCurrency } from '../../utils/currency';
 import { Calendar } from 'react-native-calendars';
 import { useTheme } from '../../context/ThemeContext';
+import { NotificationService } from '../../services/notifications/NotificationService';
 
 interface Participant {
     id: string;
@@ -511,7 +512,7 @@ export function AddExpenseModal({ isOpen, onClose, members, groupId, currentUser
                                 memberSplits[p.id] = calculatedSplits[p.id] || 0;
                             });
 
-                            onSave?.({
+                            const expenseData = {
                                 id: expenseToEdit?.id || String(Date.now()),
                                 name: title,
                                 totalPaid: parsedTotal,
@@ -526,7 +527,20 @@ export function AddExpenseModal({ isOpen, onClose, members, groupId, currentUser
                                 splits: memberSplits,
                                 groupId,
                                 date: expenseDate
-                            });
+                            };
+
+                            onSave?.(expenseData);
+
+                            // Send push notification to group members
+                            if (!expenseToEdit) {
+                                NotificationService.notifyGroupMembers(
+                                    groupId,
+                                    paidById,
+                                    "Nuevo gasto en el grupo 💸",
+                                    `${payerName} agregó "${title}" por ${formatCurrency(parsedTotal)}`
+                                ).catch(err => console.error("Notification error:", err));
+                            }
+
                             onClose();
                         }
                     }}

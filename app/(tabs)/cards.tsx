@@ -15,6 +15,7 @@ import type { CreditCard, Commitment } from '../../types';
 import { calculateCardUsed } from '../../utils/cardHelpers';
 import { PLAN_LIMITS } from '../../utils/planLimits';
 import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
+import { NotificationService } from '../../services/notifications/NotificationService';
 
 export default function CardsScreen() {
     const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment, currentPlan } = useAppStore();
@@ -40,12 +41,20 @@ export default function CardsScreen() {
     };
 
     const handleAddCard = (newCard: Partial<CreditCard>) => {
+        let cardToNotify: CreditCard;
         if (newCard.id) {
-            updateCard({ ...newCard } as CreditCard);
+            cardToNotify = { ...newCard } as CreditCard;
+            updateCard(cardToNotify);
         } else {
             if (!user?.uid) return;
-            addCard({ ...newCard, userId: user.uid } as CreditCard);
+            const id = `c${Date.now()}`;
+            cardToNotify = { ...newCard, userId: user.uid, id } as CreditCard;
+            addCard(cardToNotify);
         }
+
+        // Programar notificaciones para la tarjeta
+        NotificationService.scheduleCardNotifications(cardToNotify);
+        
         setEditingCard(null);
     };
 

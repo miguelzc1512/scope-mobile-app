@@ -18,6 +18,7 @@ import { Swipeable } from 'react-native-gesture-handler';
 import { calculateFinancialTotals, isCommitmentActiveInMonth, calculateDebtProjection, getLatestCommitmentEndDate } from '../../utils/financeUtils';
 import { PLAN_LIMITS } from '../../utils/planLimits';
 import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
+import { NotificationService } from '../../services/notifications/NotificationService';
 
 export default function PlannerScreen() {
     const { isGhostMode, toggleGhostMode, commitments, buckets, incomes, updateBucket, setBuckets, cards, currentPlan, applyExtraPayment } = useAppStore();
@@ -161,6 +162,12 @@ export default function PlannerScreen() {
 
     const handleAddBucket = (newBucket: { id?: string; name: string; percentage: number; color: string }) => {
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+        
+        // Notificación si llega al 80%
+        if (newBucket.percentage >= 80) {
+            NotificationService.sendBucketAlert(newBucket.name, newBucket.percentage);
+        }
+
         if (newBucket.id) {
             // Update existing
             const updatedBuckets = buckets.map(b => b.id === newBucket.id ? { ...b, ...newBucket } : b);

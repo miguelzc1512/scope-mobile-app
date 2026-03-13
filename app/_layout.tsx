@@ -40,6 +40,7 @@ const asyncStoragePersister = createAsyncStoragePersister({
 import { useAppStore } from '../store/appStore';
 import AuthScreen from './auth';
 import { SubscriptionPlanModal } from '../components/settings/SubscriptionPlanModal';
+import { NotificationService } from '../services/notifications/NotificationService';
 
 /** Inner layout that consumes the theme context and auth state */
 function ThemedLayout() {
@@ -85,6 +86,8 @@ export default function RootLayout() {
             setUser(user);
             if (user) {
                 syncUnsubscribe = await syncData(user.uid);
+                // Register for push notifications
+                NotificationService.registerForPushNotificationsAsync(user.uid);
             } else {
                 if (syncUnsubscribe) syncUnsubscribe();
                 syncUnsubscribe = null;

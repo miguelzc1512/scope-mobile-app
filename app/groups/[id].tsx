@@ -40,6 +40,7 @@ import { formatCurrency } from '../../utils/currency';
 import { useAppStore } from '../../store/appStore';
 import { Group, GroupExpense, GroupMember } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
+import { NotificationService } from '../../services/notifications/NotificationService';
 
 // --- Utility: Intelligent Contrast ---
 const getContrastValue = (hexcolor: string) => {
@@ -347,12 +348,19 @@ export default function GroupDetailScreen() {
 
             batch.set(expenseRef, settlementEntry, { merge: true });
 
-            batch.set(expenseRef, settlementEntry, { merge: true });
-
             // No longer need to update balances in Firestore, 
             // as they are calculated live from the history.
 
             await batch.commit();
+
+            // Send push notification for settlement
+            NotificationService.notifyGroupMembers(
+                group.id,
+                myUid,
+                "¡Cuentas saldadas! 🤝",
+                `${fromName} te pagó ${formatCurrency(amount)}`
+            ).catch(err => console.error("Notification error:", err));
+
             setSettleModal(prev => ({ ...prev, isOpen: false }));
         } catch (error) {
             console.error("Error settling:", error);
@@ -574,6 +582,13 @@ export default function GroupDetailScreen() {
                     } else {
                         Alert.alert("Aviso Ignorado 😤", `Ya se le avisó varias veces a ${member.name}. A lo mejor ocupa una llamada...`);
                     }
+
+                    // Send push notification reminder
+                    NotificationService.sendPushNotification(
+                        member.id, // NotificationService handles fetching token if UID is passed
+                        "Recordatorio de pago 🔔",
+                        `${user?.displayName || 'Un amigo'} te envió un recordatorio de gastos pendientes en el grupo.`
+                    ).catch(err => console.error("Notification error:", err));
                 }
             });
         }

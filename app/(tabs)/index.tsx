@@ -28,6 +28,7 @@ import { calculateFinancialTotals, isCommitmentActiveInMonth } from '../../utils
 import { doc, getDoc } from 'firebase/firestore';
 import { db } from '../../services/firebase/firebase';
 import { ExpenseDetailModal } from '../../components/hub/ExpenseDetailModal';
+import { NotificationService } from '../../services/notifications/NotificationService';
 
 
 
@@ -75,6 +76,29 @@ export default function DashboardScreen() {
     } = totals;
 
     const dummyCommitted = debtTotal + subTotal + bucketsTotal + hubTotal;
+
+    // Schedule monthly balance notification
+    useEffect(() => {
+        if (freeToSpend > 0) {
+            const { notificationPreferences } = useAppStore.getState();
+            if (!notificationPreferences.monthlySummary) {
+                console.log('[Dashboard] ⏭️ Skipping monthly balance notification per user preference');
+                return;
+            }
+
+            NotificationService.scheduleLocalNotification(
+                "¡Nuevo mes!",
+                `Tienes ${formatCurrency(freeToSpend)} libre para gastar este mes.`,
+                {
+                    day: 1,
+                    hour: 9,
+                    minute: 0,
+                    repeats: true,
+                } as any,
+                'monthly_balance_check'
+            );
+        }
+    }, [freeToSpend]);
 
     const currentMonthYear = format(new Date(), "MMMM yyyy", { locale: es });
     const insets = useSafeAreaInsets();

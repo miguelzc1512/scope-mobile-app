@@ -34,6 +34,13 @@
       "expo-font",
       "expo-web-browser",
       "@react-native-google-signin/google-signin"
-    ]
+    ],
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "e4d4cb96-d99d-40a0-89a4-6ac22f45baa9"
+      }
+    },
+    "owner": "miguelzc1512"
   }
 }
