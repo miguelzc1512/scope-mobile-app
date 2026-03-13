@@ -1370,63 +1370,74 @@ export default function GroupDetailScreen() {
                             const monthlyAmount = data.totalPaid / months;
                             const monthlyUserAmount = data.userAmount / months;
 
-                            for (let i = 0; i < months; i++) {
-                                const installmentId = `${data.id}_${i}`;
-                                const installmentRef = doc(db, 'shared_transactions', installmentId);
+                                const monthOffset = (data.paymentDay && data.paymentDay < new Date(data.date + 'T12:00:00').getDate()) ? 1 : 0;
 
-                                const dateObj = new Date(data.date + 'T12:00:00');
-                                dateObj.setMonth(dateObj.getMonth() + i);
-                                if (data.paymentDay) {
-                                    const lastDay = new Date(dateObj.getFullYear(), dateObj.getMonth() + 1, 0).getDate();
-                                    dateObj.setDate(Math.min(data.paymentDay, lastDay));
-                                }
+                                for (let i = 0; i < months; i++) {
+                                    const installmentId = `${data.id}_${i}`;
+                                    const installmentRef = doc(db, 'shared_transactions', installmentId);
 
-                                const installmentSplits: Record<string, number> = {};
-                                Object.entries(data.splits || {}).forEach(([uid, amt]) => {
-                                    installmentSplits[uid] = (Number(amt) || 0) / months;
-                                });
+                                    const dateObj = new Date(data.date + 'T12:00:00');
+                                    dateObj.setMonth(dateObj.getMonth() + i + monthOffset);
+                                    if (data.paymentDay) {
+                                        const lastDay = new Date(dateObj.getFullYear(), dateObj.getMonth() + 1, 0).getDate();
+                                        dateObj.setDate(Math.min(data.paymentDay, lastDay));
+                                    }
 
-                                batch.set(installmentRef, {
-                                    ...data,
-                                    id: installmentId,
-                                    name: `${data.name} (${i + 1}/${months})`,
-                                    totalPaid: monthlyAmount,
-                                    userAmount: monthlyUserAmount,
-                                    splits: installmentSplits,
-                                    date: dateObj.toISOString().split('T')[0],
-                                    groupId: group.id,
-                                    members: group.members,
-                                    description: `${data.name} (${i + 1}/${months})`,
-                                    amount: monthlyAmount,
-                                    installmentIndex: i,
-                                    parentExpenseId: data.id
-                                });
-                            }
+                                    const installmentSplits: Record<string, number> = {};
+                                    Object.entries(data.splits || {}).forEach(([uid, amt]) => {
+                                        installmentSplits[uid] = (Number(amt) || 0) / months;
+                                    });
 
-                            // Create commitments for all involved users
-                            Object.entries(data.splits || {}).forEach(([uid, amt]) => {
-                                const commitmentAmt = Number(amt) || 0;
-                                if (commitmentAmt > 0) {
-                                    const commitRef = doc(db, 'commitments', `${uid}_${data.id}`);
-                                    batch.set(commitRef, {
-                                        userId: uid,
-                                        name: data.name,
-                                        type: 'debt',
-                                        totalAmount: commitmentAmt,
-                                        monthlyAmount: commitmentAmt / months,
-                                        totalMonths: months,
-                                        startDate: data.date,
-                                        nextPaymentDate: data.date,
-                                        active: true,
-                                        isShared: true,
-                                        source: 'hub',
+                                    batch.set(installmentRef, {
+                                        ...data,
+                                        id: installmentId,
+                                        name: `${data.name} (${i + 1}/${months})`,
+                                        totalPaid: monthlyAmount,
+                                        userAmount: monthlyUserAmount,
+                                        splits: installmentSplits,
+                                        date: dateObj.toISOString().split('T')[0],
                                         groupId: group.id,
-                                        groupName: group.name,
-                                        parentExpenseId: data.id,
-                                        createdAt: new Date().toISOString()
+                                        members: group.members,
+                                        description: `${data.name} (${i + 1}/${months})`,
+                                        amount: monthlyAmount,
+                                        installmentIndex: i,
+                                        parentExpenseId: data.id
                                     });
                                 }
-                            });
+
+                                // Calculate the official start date for the commitment (matches the first installment)
+                                const firstInstallmentDate = new Date(data.date + 'T12:00:00');
+                                firstInstallmentDate.setMonth(firstInstallmentDate.getMonth() + monthOffset);
+                                if (data.paymentDay) {
+                                    const lastDay = new Date(firstInstallmentDate.getFullYear(), firstInstallmentDate.getMonth() + 1, 0).getDate();
+                                    firstInstallmentDate.setDate(Math.min(data.paymentDay, lastDay));
+                                }
+                                const commitmentStartDate = firstInstallmentDate.toISOString().split('T')[0];
+
+                                // Create commitments for all involved users
+                                Object.entries(data.splits || {}).forEach(([uid, amt]) => {
+                                    const commitmentAmt = Number(amt) || 0;
+                                    if (commitmentAmt > 0) {
+                                        const commitRef = doc(db, 'commitments', `${uid}_${data.id}`);
+                                        batch.set(commitRef, {
+                                            userId: uid,
+                                            name: data.name,
+                                            type: 'debt',
+                                            totalAmount: commitmentAmt,
+                                            monthlyAmount: commitmentAmt / months,
+                                            totalMonths: months,
+                                            startDate: firstInstallmentDate,
+                                            nextPaymentDate: firstInstallmentDate,
+                                            active: true,
+                                            isShared: true,
+                                            source: 'hub',
+                                            groupId: group.id,
+                                            groupName: group.name,
+                                            parentExpenseId: data.id,
+                                            createdAt: new Date().toISOString()
+                                        });
+                                    }
+                                });
                         } else {
                             batch.set(expenseRef, {
                                 ...data,

@@ -44,27 +44,29 @@ import { NotificationService } from '../services/notifications/NotificationServi
 
 /** Inner layout that consumes the theme context and auth state */
 function ThemedLayout() {
-    const { isDark } = useTheme();
+    const { isDark, activeTheme } = useTheme();
     const isAuthenticated = useAppStore(state => state.isAuthenticated);
     const { isSubscriptionModalOpen, setSubscriptionModalOpen } = useAppStore();
 
-    if (!isAuthenticated) {
-        return <AuthScreen />;
-    }
-
     return (
-        <View style={{ flex: 1 }} className={isDark ? 'dark' : ''}>
-            <NavigationThemeProvider value={isDark ? DarkTheme : DefaultTheme}>
+        <View style={{ flex: 1 }} className={activeTheme === 'dark' ? 'dark' : ''}>
+            <NavigationThemeProvider value={activeTheme === 'dark' ? DarkTheme : DefaultTheme}>
                 <QueryClientProvider client={queryClient}>
-                    <Stack screenOptions={{ headerShown: false }}>
-                        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                        <Stack.Screen name="groups/[id]" options={{ presentation: 'modal' }} />
-                        <Stack.Screen name="+not-found" />
-                    </Stack>
-                    <SubscriptionPlanModal
-                        isOpen={isSubscriptionModalOpen}
-                        onClose={() => setSubscriptionModalOpen(false)}
-                    />
+                    {!isAuthenticated ? (
+                        <AuthScreen />
+                    ) : (
+                        <>
+                            <Stack screenOptions={{ headerShown: false }}>
+                                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                                <Stack.Screen name="groups/[id]" options={{ presentation: 'modal' }} />
+                                <Stack.Screen name="+not-found" />
+                            </Stack>
+                            <SubscriptionPlanModal
+                                isOpen={isSubscriptionModalOpen}
+                                onClose={() => setSubscriptionModalOpen(false)}
+                            />
+                        </>
+                    )}
                 </QueryClientProvider>
             </NavigationThemeProvider>
         </View>

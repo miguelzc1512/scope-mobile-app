@@ -1,0 +1,69 @@
+0 verbose cli /opt/homebrew/Cellar/node@20/20.19.4/bin/node /opt/homebrew/bin/npm
+1 info using npm@10.8.2
+2 info using node@v20.19.4
+3 silly config load:file:/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/npmrc
+4 silly config load:file:/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npmrc
+5 silly config load:file:/Users/miguelz/.npmrc
+6 silly config load:file:/opt/homebrew/etc/npmrc
+7 verbose title npm install react-native-dynamic
+8 verbose argv "install" "react-native-dynamic" "--cache" "./.npm-local" "--prefer-offline" "--no-bin-links" "--legacy-peer-deps"
+9 verbose logfile logs-max:10 dir:/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_46_05_448Z-
+10 verbose logfile /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_46_05_448Z-debug-0.log
+11 silly packumentCache heap:4345298944 maxSize:1086324736 maxEntrySize:543162368
+12 silly logfile done cleaning log files
+13 verbose shrinkwrap failed to load /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile EPERM: operation not permitted, open '/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/.package-lock.json'
+14 silly idealTree buildDeps
+15 silly fetch manifest react-native-dynamic@*
+16 silly packumentCache full:https://registry.npmjs.org/react-native-dynamic cache-miss
+17 http fetch GET 200 https://registry.npmjs.org/react-native-dynamic 13ms (cache hit)
+18 silly packumentCache full:https://registry.npmjs.org/react-native-dynamic set size:21248 disposed:false
+19 silly placeDep ROOT react-native-dynamic@1.0.0 OK for: scope-mobile@1.0.0 want: *
+20 silly fetch manifest toolkit.ts@^0.0.2
+21 silly packumentCache full:https://registry.npmjs.org/toolkit.ts cache-miss
+22 http fetch GET 200 https://registry.npmjs.org/toolkit.ts 324ms (cache miss)
+23 silly packumentCache full:https://registry.npmjs.org/toolkit.ts set size:undefined disposed:false
+24 silly placeDep ROOT toolkit.ts@0.0.2 OK for: react-native-dynamic@1.0.0 want: ^0.0.2
+25 silly reify moves {}
+26 verbose stack Error: EPERM: operation not permitted, mkdir '/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/@0no-co/graphql.web'
+26 verbose stack     at async mkdir (node:internal/fs/promises:858:10)
+26 verbose stack     at async /opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:624:20
+26 verbose stack     at async Promise.allSettled (index 0)
+26 verbose stack     at async [reifyPackages] (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:325:11)
+26 verbose stack     at async Arborist.reify (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:142:5)
+26 verbose stack     at async Install.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/commands/install.js:150:5)
+26 verbose stack     at async Npm.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/npm.js:207:9)
+26 verbose stack     at async module.exports (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/cli/entry.js:74:5)
+27 error code EPERM
+28 error syscall mkdir
+29 error path /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/@0no-co/graphql.web
+30 error errno -1
+31 error Error: EPERM: operation not permitted, mkdir '/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/@0no-co/graphql.web'
+31 error     at async mkdir (node:internal/fs/promises:858:10)
+31 error     at async /opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:624:20
+31 error     at async Promise.allSettled (index 0)
+31 error     at async [reifyPackages] (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:325:11)
+31 error     at async Arborist.reify (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:142:5)
+31 error     at async Install.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/commands/install.js:150:5)
+31 error     at async Npm.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/npm.js:207:9)
+31 error     at async module.exports (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/cli/entry.js:74:5) {
+31 error   errno: -1,
+31 error   code: 'EPERM',
+31 error   syscall: 'mkdir',
+31 error   path: '/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/@0no-co/graphql.web'
+31 error }
+32 error
+32 error The operation was rejected by your operating system.
+32 error It is likely you do not have the permissions to access this file as the current user
+32 error
+32 error If you believe this might be a permissions issue, please double-check the
+32 error permissions of the file and its containing directories, or try running
+32 error the command again as root/Administrator.
+33 silly unfinished npm timer reify 1773377165647
+34 silly unfinished npm timer reify:createSparse 1773377166273
+35 verbose cwd /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile
+36 verbose os Darwin 25.3.0
+37 verbose node v20.19.4
+38 verbose npm  v10.8.2
+39 verbose exit -1
+40 verbose code -1
+41 error A complete log of this run can be found in: /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_46_05_448Z-debug-0.log

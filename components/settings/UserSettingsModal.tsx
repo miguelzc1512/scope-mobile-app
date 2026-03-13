@@ -412,40 +412,6 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                                 />
                             </View>
                         </View>
-
-                        <Text style={{ color: colors.textMuted }} className="text-[10px] mt-6 mb-2 uppercase tracking-widest font-bold">
-                            Prueba de Conexión
-                        </Text>
-                        <TouchableOpacity
-                            style={{ backgroundColor: colors.surfaceHover }}
-                            className="flex-row items-center justify-between p-4 rounded-2xl"
-                            onPress={async () => {
-                                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                                const success = await NotificationService.sendTestNotification(auth.currentUser?.uid || '');
-                                if (success) {
-                                    Alert.alert("Éxito", "Se ha enviado una notificación de prueba. Debería llegar en unos segundos.");
-                                } else {
-                                    Alert.alert("Error", "No se pudo enviar la notificación. Asegúrate de que los permisos estén habilitados y tengas conexión.");
-                                }
-                            }}
-                        >
-                            <View className="flex-row items-center">
-                                <View style={{ backgroundColor: colors.background }} className="p-2 rounded-lg mr-3">
-                                    <Bell size={16} color={colors.textPrimary} />
-                                </View>
-                                <View>
-                                    <Text style={{ color: colors.textPrimary }} className="font-medium">Probar Notificación</Text>
-                                    <Text style={{ color: colors.textMuted }} className="text-[10px]">Enviar push inmediata a este iPhone</Text>
-                                </View>
-                            </View>
-                            <ChevronRight size={16} color={colors.textMuted} />
-                        </TouchableOpacity>
-
-                        <View className="mt-4 p-3 rounded-xl border border-dashed" style={{ borderColor: colors.border }}>
-                            <Text style={{ color: colors.textMuted }} className="text-[11px] leading-4">
-                                <Text className="font-bold">Nota:</Text> No recibirás notificaciones de tus propias acciones (gastos que tú mismo agregues). Para probar notificaciones de grupo, usa otra cuenta.
-                            </Text>
-                        </View>
                     </View>
                 </AccordionSection>
 

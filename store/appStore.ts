@@ -102,7 +102,7 @@ export const useAppStore = create<AppState>()(
       updateNotificationPreferences: async (prefs) => {
         const newPrefs = { ...get().notificationPreferences, ...prefs };
         set({ notificationPreferences: newPrefs });
-        
+
         const user = get().user;
         if (user?.uid) {
           await updateDoc(doc(db, 'users', user.uid), {
@@ -113,6 +113,10 @@ export const useAppStore = create<AppState>()(
       incomes: INITIAL_INCOMES,
       setIncomes: (incomes) => set({ incomes }),
       addIncome: (income) => {
+        const { incomes } = get();
+        if (incomes.length >= 5) {
+          return; // Hard limit of 5
+        }
         const id = income.id || Date.now().toString();
         const newIncome = { ...income, id };
         set((state) => ({ incomes: [...state.incomes, newIncome] }));
@@ -126,8 +130,18 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ incomes: state.incomes.filter(i => i.id !== id) }));
         get().deleteFromFirestore('incomes', id);
       },
-      currentPlan: 'Gratis', // Restricted by default
-      setCurrentPlan: (plan) => set({ currentPlan: plan }),
+      currentPlan: 'Gratis',
+      setCurrentPlan: async (plan) => {
+        set({ currentPlan: plan });
+
+        const user = get().user;
+        if (user?.uid) {
+          const planMap: any = { 'Gratis': 'free', 'Pro': 'pro', 'Elite': 'elite' };
+          await updateDoc(doc(db, 'users', user.uid), {
+            plan: planMap[plan] || 'free'
+          });
+        }
+      },
       isSubscriptionModalOpen: false,
       setSubscriptionModalOpen: (open) => set({ isSubscriptionModalOpen: open }),
       commitments: INITIAL_COMMITMENTS,
@@ -310,7 +324,7 @@ export const useAppStore = create<AppState>()(
             if (data.language) set({ language: data.language });
             if (data.notificationPreferences) set({ notificationPreferences: data.notificationPreferences });
             if (data.plan) {
-              const planMap: any = { 'free': 'Gratis', 'pro': 'Pro', 'ultimate': 'Elite' };
+              const planMap: any = { 'free': 'Gratis', 'pro': 'Pro', 'elite': 'Elite' };
               set({ currentPlan: planMap[data.plan] || 'Gratis' });
             }
           }
@@ -437,7 +451,7 @@ export const useAppStore = create<AppState>()(
           // Note: In a real app we might want to delete the group if they are the only member
           const groupsQuery = query(collection(db, 'groups'), where('members', 'array-contains', uid));
           const groupsSnap = await getDocs(groupsQuery);
-          
+
           groupsSnap.forEach((d) => {
             const groupData = d.data();
             const newMembers = groupData.members.filter((mUid: string) => mUid !== uid);
@@ -453,7 +467,7 @@ export const useAppStore = create<AppState>()(
 
           // Commit all deletions
           await batch.commit();
-          
+
           // Clear local state
           get().logout();
         } catch (error) {

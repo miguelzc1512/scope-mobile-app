@@ -69,10 +69,12 @@ export function AddExpenseModal({ isOpen, onClose, members, groupId, currentUser
                 setTitle(expenseToEdit.name || '');
                 setAmount(String(expenseToEdit.totalPaid || ''));
                 setSplitMethod(expenseToEdit.splitMethod || 'Iguales');
-                // FIX CRÍTICO: Usar el paidById real del gasto, no strings hardcodeados
                 setPaidById(expenseToEdit.paidById || defaultPayerId);
-                setIsMSI(expenseToEdit.duration && expenseToEdit.duration !== 'PAGO ÚNICO');
+                const isExpenseMSI = expenseToEdit.duration && expenseToEdit.duration !== 'PAGO ÚNICO';
+                setIsMSI(isExpenseMSI);
                 setTotalMonths(expenseToEdit.duration ? expenseToEdit.duration.split(' ')[0] : '');
+                setPaymentDay(isExpenseMSI ? String(expenseToEdit.paymentDay || '') : '');
+                setExpenseDate(expenseToEdit.date || new Date().toISOString().split('T')[0]);
                 setParticipants(members.map(m => ({
                     id: m.id,
                     name: m.name,
@@ -85,18 +87,27 @@ export function AddExpenseModal({ isOpen, onClose, members, groupId, currentUser
                 setTitle('');
                 setAmount('');
                 setSplitMethod('Iguales');
-                // FIX CRÍTICO: Default al usuario actual, no al primer miembro de la lista
                 setPaidById(defaultPayerId);
                 setShowPayerPicker(false);
                 setIsMSI(false);
                 setTotalMonths('');
-                setPaymentDay('');
+                // Default payment day to current day
+                setPaymentDay(String(new Date().getDate()));
                 setExpenseDate(new Date().toISOString().split('T')[0]);
                 setShowCalendar(false);
                 setParticipants(members.map(m => ({ id: m.id, name: m.name, initials: m.initials, included: true, exactAmount: '', percentage: '' })));
             }
         }
     }, [isOpen, members, expenseToEdit]);
+
+    // Keep paymentDay in sync with expenseDate if it hasn't been manually changed much? 
+    // Actually, just defaulting it once is probably enough, but let's update it if user changes expenseDate while MSI is off or just started.
+    React.useEffect(() => {
+        if (!expenseToEdit && !paymentDay) {
+            const day = expenseDate.split('-')[2];
+            if (day) setPaymentDay(String(parseInt(day, 10)));
+        }
+    }, [expenseDate]);
 
     const parsedTotal = parseFloat(amount) || 0;
 

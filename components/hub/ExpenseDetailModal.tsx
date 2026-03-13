@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { View, Text, ScrollView, Pressable, Image, ActivityIndicator, Alert } from 'react-native';
-import { Receipt, Users, Calendar, Banknote, Edit3, Trash2, CreditCard, Camera, CheckCircle2, Clock, Eye, AlertCircle } from 'lucide-react-native';
+import { Receipt, Users, Calendar, Banknote, Edit3, Trash2, CreditCard, Camera, CheckCircle2, Clock, Eye, AlertCircle, Download } from 'lucide-react-native';
 import { Modal } from '../ui/Modal';
 import { LiquidGlass } from '../ui/LiquidGlass';
 import { formatCurrency } from '../../utils/currency';
@@ -9,6 +9,10 @@ import * as ImagePicker from 'expo-image-picker';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { doc, updateDoc } from 'firebase/firestore';
 import { storage, db } from '../../services/firebase/firebase';
+import { NotificationService } from '../../services/notifications/NotificationService';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import * as Haptics from 'expo-haptics';
 
 interface ExpenseDetailModalProps {
     isOpen: boolean;
@@ -35,6 +39,7 @@ export function ExpenseDetailModal({
 }: ExpenseDetailModalProps) {
     const { isDark } = useTheme();
     const [isUploading, setIsUploading] = React.useState(false);
+    const [isDownloading, setIsDownloading] = React.useState(false);
     const [viewingProof, setViewingProof] = React.useState<string | null>(null);
 
     // Formatear la fecha real del gasto
@@ -110,6 +115,19 @@ export function ExpenseDetailModal({
             await updateDoc(expenseRef, { verifications: newVerifications });
             onUpdateExpense?.({ ...expense, verifications: newVerifications });
 
+            // Notificar al creador del gasto
+            if (expense.paidById && expense.paidById !== currentUserId) {
+                const member = members.find(m => m.id === currentUserId);
+                const senderName = member?.name || 'Un colaborador';
+                
+                await NotificationService.sendPushNotification(
+                    expense.paidById,
+                    'Nuevo comprobante 📄',
+                    `${senderName} ha subido un comprobante para "${expense.name}". Por favor, revísalo.`,
+                    { expenseId: expense.id, groupId }
+                );
+            }
+
             Alert.alert('Éxito', 'Comprobante enviado. Le avisaremos a la otra parte para que lo revise.');
         } catch (error) {
             console.error('Error uploading proof:', error);
@@ -136,12 +154,61 @@ export function ExpenseDetailModal({
             await updateDoc(expenseRef, { verifications: newVerifications });
             onUpdateExpense?.({ ...expense, verifications: newVerifications });
 
+            // Notificar al colaborador sobre el cambio de estado
+            const statusLabel = action === 'paid' ? 'aceptado' : 'marcado como pendiente';
+            const statusEmoji = action === 'paid' ? '✅' : '⏳';
+            
+            await NotificationService.sendPushNotification(
+                uid,
+                `Pago ${statusLabel} ${statusEmoji}`,
+                `El creador de "${expense.name}" ha ${statusLabel} tu pago.`,
+                { expenseId: expense.id, groupId }
+            );
+
             if (action === 'paid') {
                 Alert.alert('Verificado', 'Has marcado este pago como completado.');
             }
         } catch (error) {
             console.error('Error verifying payment:', error);
             Alert.alert('Error', 'No se pudo actualizar el estado del pago');
+        }
+    };
+
+    const handleDownloadProof = async (url: string) => {
+        if (isDownloading) return;
+        
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        setIsDownloading(true);
+        
+        try {
+            // Construir nombre de archivo descriptivo
+            const baseName = (expense.name || 'comprobante').replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            const installmentSuffix = expense.installmentIndex !== undefined 
+                ? `_pago_${expense.installmentIndex + 1}_${expense.totalMonths}` 
+                : '';
+            const filename = `${baseName}${installmentSuffix}`;
+            const fileUri = `${FileSystem.cacheDirectory}${filename}.jpg`;
+            
+            const downloadResumable = FileSystem.createDownloadResumable(
+                url,
+                fileUri,
+                {},
+                () => {}
+            );
+
+            const result = await downloadResumable.downloadAsync();
+            if (result && result.uri) {
+                if (!(await Sharing.isAvailableAsync())) {
+                    Alert.alert('Error', 'La función de compartir no está disponible en este dispositivo');
+                    return;
+                }
+                await Sharing.shareAsync(result.uri);
+            }
+        } catch (error) {
+            console.error('Error downloading proof:', error);
+            Alert.alert('Error', 'No se pudo guardar la imagen');
+        } finally {
+            setIsDownloading(false);
         }
     };
 
@@ -357,18 +424,53 @@ export function ExpenseDetailModal({
                     description="Imagen subida por el deudor"
                 >
                     <View className="items-center justify-center p-4">
-                        <Image
-                            source={{ uri: viewingProof }}
-                            style={{ width: '100%', height: 400, borderRadius: 24 }}
-                            resizeMode="contain"
-                        />
-                        <Pressable
-                            className="mt-6 w-full py-4 rounded-2xl items-center"
-                            style={{ backgroundColor: filterColor }}
-                            onPress={() => setViewingProof(null)}
-                        >
-                            <Text className="text-white font-bold uppercase tracking-widest text-xs">Cerrar</Text>
-                        </Pressable>
+                        <View className="w-full relative">
+                            <Image
+                                source={{ uri: viewingProof }}
+                                style={{ width: '100%', height: 400, borderRadius: 24 }}
+                                resizeMode="contain"
+                            />
+                            
+                            {/* Icono de Guardar en la esquina superior derecha */}
+                            <Pressable
+                                onPress={() => handleDownloadProof(viewingProof)}
+                                disabled={isDownloading}
+                                className="absolute top-4 right-4 w-12 h-12 rounded-full items-center justify-center shadow-lg"
+                                style={{ 
+                                    backgroundColor: isDark ? 'rgba(255,255,255,0.95)' : 'rgba(0,0,0,0.85)',
+                                    zIndex: 10,
+                                    opacity: isDownloading ? 0.7 : 1
+                                }}
+                            >
+                                {isDownloading ? (
+                                    <ActivityIndicator size="small" color={isDark ? '#000000' : '#FFFFFF'} />
+                                ) : (
+                                    <Download color={isDark ? '#000000' : '#FFFFFF'} size={22} />
+                                )}
+                            </Pressable>
+                        </View>
+                        
+                        <View className="w-full mt-8">
+                            <Pressable
+                                className="w-full py-5 rounded-3xl items-center"
+                                style={{ 
+                                    backgroundColor: isDark ? '#FFFFFF' : '#000000',
+                                    shadowColor: '#000000',
+                                    shadowOffset: { width: 0, height: 4 },
+                                    shadowOpacity: 0.2,
+                                    shadowRadius: 8,
+                                    elevation: 5
+                                }}
+                                onPress={() => setViewingProof(null)}
+                            >
+                                <Text 
+                                    style={{ color: isDark ? '#000000' : '#FFFFFF' }}
+                                    className="font-black uppercase tracking-[2px] text-xs"
+                                >
+                                    Cerrar
+                                </Text>
+                            </Pressable>
+                        </View>
                     </View>
                 </Modal>
             )}

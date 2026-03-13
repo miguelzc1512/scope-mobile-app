@@ -1,0 +1,68 @@
+0 verbose cli /opt/homebrew/Cellar/node@20/20.19.4/bin/node /opt/homebrew/bin/npm
+1 info using npm@10.8.2
+2 info using node@v20.19.4
+3 silly config load:file:/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/npmrc
+4 silly config load:file:/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npmrc
+5 silly config load:file:/Users/miguelz/.npmrc
+6 silly config load:file:/opt/homebrew/etc/npmrc
+7 verbose title npm install react-native-dynamic
+8 verbose argv "install" "react-native-dynamic" "--cache" "./.npm-local" "--prefer-offline" "--no-bin-links"
+9 verbose logfile logs-max:10 dir:/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_45_59_572Z-
+10 verbose logfile /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_45_59_572Z-debug-0.log
+11 silly packumentCache heap:4345298944 maxSize:1086324736 maxEntrySize:543162368
+12 silly logfile done cleaning log files
+13 verbose shrinkwrap failed to load /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile EPERM: operation not permitted, open '/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/.package-lock.json'
+14 silly idealTree buildDeps
+15 silly fetch manifest react-native-dynamic@*
+16 silly packumentCache full:https://registry.npmjs.org/react-native-dynamic cache-miss
+17 http fetch GET 200 https://registry.npmjs.org/react-native-dynamic 100ms (cache miss)
+18 silly packumentCache full:https://registry.npmjs.org/react-native-dynamic set size:undefined disposed:false
+19 silly fetch manifest react@19.1.0
+20 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+21 http fetch GET 200 https://registry.npmjs.org/react 264ms (cache miss)
+22 silly packumentCache full:https://registry.npmjs.org/react set size:undefined disposed:false
+23 silly fetch manifest react@^16.11.0
+24 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+25 http fetch GET 200 https://registry.npmjs.org/react 18ms (cache hit)
+26 silly packumentCache full:https://registry.npmjs.org/react set size:6539614 disposed:false
+27 verbose stack Error: unable to resolve dependency tree
+27 verbose stack     at #failPeerConflict (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/build-ideal-tree.js:1360:25)
+27 verbose stack     at #loadPeerSet (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/build-ideal-tree.js:1326:33)
+27 verbose stack     at async #buildDepStep (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/build-ideal-tree.js:901:11)
+27 verbose stack     at async Arborist.buildIdealTree (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/build-ideal-tree.js:181:7)
+27 verbose stack     at async Promise.all (index 1)
+27 verbose stack     at async Arborist.reify (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:131:5)
+27 verbose stack     at async Install.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/commands/install.js:150:5)
+27 verbose stack     at async Npm.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/npm.js:207:9)
+27 verbose stack     at async module.exports (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/cli/entry.js:74:5)
+28 error code ERESOLVE
+29 error ERESOLVE unable to resolve dependency tree
+30 error
+31 error While resolving: scope-mobile@1.0.0
+31 error Found: react@19.1.0[2m[22m
+31 error [2mnode_modules/react[22m
+31 error   react@"19.1.0" from the root project
+31 error
+31 error Could not resolve dependency:
+31 error [95mpeer[39m react@"^16.11.0" from react-native-dynamic@1.0.0[2m[22m
+31 error [2mnode_modules/react-native-dynamic[22m
+31 error   react-native-dynamic@"*" from the root project
+31 error
+31 error Fix the upstream dependency conflict, or retry
+31 error this command with --force or --legacy-peer-deps
+31 error to accept an incorrect (and potentially broken) dependency resolution.
+32 error
+32 error
+32 error For a full report see:
+32 error /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_45_59_572Z-eresolve-report.txt
+33 silly unfinished npm timer reify 1773377159805
+34 silly unfinished npm timer reify:loadTrees 1773377159830
+35 silly unfinished npm timer idealTree:buildDeps 1773377160092
+36 silly unfinished npm timer idealTree:#root 1773377160093
+37 verbose cwd /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile
+38 verbose os Darwin 25.3.0
+39 verbose node v20.19.4
+40 verbose npm  v10.8.2
+41 verbose exit 1
+42 verbose code 1
+43 error A complete log of this run can be found in: /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_45_59_572Z-debug-0.log

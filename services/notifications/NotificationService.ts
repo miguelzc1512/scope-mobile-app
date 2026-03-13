@@ -307,7 +307,15 @@ export class NotificationService {
       if (!recipient.startsWith('ExponentPushToken')) {
         const userDoc = await getDoc(doc(db, 'users', recipient));
         if (userDoc.exists()) {
-          pushToken = userDoc.data().pushToken;
+          const userData = userDoc.data();
+          
+          // Verificar preferencias del destinatario si están disponibles
+          if (userData.notificationPreferences && userData.notificationPreferences.hub === false) {
+            console.log(`[NotificationService] ⏭️ Skipping push for ${recipient} (hub preferences set to false)`);
+            return;
+          }
+          
+          pushToken = userData.pushToken;
         }
       }
 

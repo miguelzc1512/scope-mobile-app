@@ -110,16 +110,16 @@ export function AddBucketModal({ isOpen, onClose, onSubmit, onDelete, initialDat
                             <Text style={{ color: colors.textSecondary }} className="text-[12px] font-semibold mb-2 ml-1">Asignación (%)</Text>
                             <View style={{ backgroundColor: colors.background, borderColor: colors.border }} className="rounded-xl border px-4 h-12 flex-row items-center">
                                 <TextInput
-                                    style={{ color: colors.textPrimary, flex: 1, fontSize: 16, paddingVertical: 0 }}
+                                    style={{ color: colors?.textPrimary || '#FFFFFF', flex: 1, fontSize: 16, paddingVertical: 0 }}
                                     placeholder="0"
-                                    placeholderTextColor={colors.textMuted}
+                                    placeholderTextColor={colors?.textMuted || '#A1A1AA'}
                                     keyboardType="numeric"
                                     value={percentage}
                                     onChangeText={setPercentage}
                                 />
                                 <Percent size={18} color={colors.textMuted} />
                             </View>
-                            <Text style={{ color: colors.textMuted }} className="text-[10px] mt-2 ml-1 italic font-medium">
+                            <Text style={{ color: colors?.textMuted || '#A1A1AA' }} className="text-[10px] mt-2 ml-1 italic font-medium">
                                 Se calcula sobre tu ingreso total mensual.
                             </Text>
                         </View>

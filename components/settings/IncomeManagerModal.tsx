@@ -42,6 +42,15 @@ export function IncomeManagerModal({ isOpen, onClose }: IncomeManagerModalProps)
     const handleSave = () => {
         if (!name.trim() || !amount.trim()) return;
 
+        // Limite estricto de 5 ingresos
+        if (!editingId && incomes.length >= 5) {
+            Alert.alert(
+                "Límite alcanzado",
+                "Puedes tener un máximo de 5 fuentes de ingresos simultáneas."
+            );
+            return;
+        }
+
         const incomeData: Income = {
             id: editingId || Date.now().toString(),
             name: name.trim(),

@@ -30,24 +30,45 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 // ─── Provider ────────────────────────────────────────────────────
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-    const systemColorScheme = useColorScheme(); // 'light' | 'dark' | null
-    const { setColorScheme: setNWColorScheme } = useNativeWindColorScheme();
+    const { colorScheme: nwColorScheme, setColorScheme: setNWColorScheme } = useNativeWindColorScheme();
+    const systemColorScheme = useColorScheme() ?? 'dark';
+    
     const [preference, setPreferenceState] = useState<ThemePreference>(DEFAULT_PREFERENCE);
     const [isLoaded, setIsLoaded] = useState(false);
 
     // Load saved preference from AsyncStorage on mount
     useEffect(() => {
-        AsyncStorage.getItem(STORAGE_KEY)
-            .then((saved) => {
+        const loadPreference = async () => {
+            try {
+                const saved = await AsyncStorage.getItem(STORAGE_KEY);
                 if (saved === 'light' || saved === 'dark' || saved === 'system') {
-                    setPreferenceState(saved);
+                    setPreferenceState(saved as ThemePreference);
                 }
-            })
-            .catch(() => {
-                // Silently fall back to default
-            })
-            .finally(() => setIsLoaded(true));
+            } catch (e) {
+                console.warn('[ThemeContext] Failed to load theme preference:', e);
+            } finally {
+                setIsLoaded(true);
+            }
+        };
+        loadPreference();
     }, []);
+
+    // Sync NativeWind with preference
+    useEffect(() => {
+        if (preference === 'system') {
+            setNWColorScheme('system');
+        } else {
+            setNWColorScheme(preference);
+        }
+    }, [preference, setNWColorScheme]);
+
+    // Calculate active theme from NativeWind's current state or fallback to system
+    const activeTheme: ActiveTheme = useMemo(() => {
+        if (preference === 'system') {
+            return (nwColorScheme === 'light' || nwColorScheme === 'dark') ? nwColorScheme : systemColorScheme;
+        }
+        return preference;
+    }, [preference, nwColorScheme, systemColorScheme]);
 
     // Persist preference changes
     const setPreference = useCallback((pref: ThemePreference) => {
@@ -55,23 +76,20 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         AsyncStorage.setItem(STORAGE_KEY, pref).catch(() => { });
     }, []);
 
-    // Calculate the active theme
-    const activeTheme: ActiveTheme = useMemo(() => {
-        if (preference !== 'system') return preference;
-        return systemColorScheme ?? 'light';
-    }, [preference, systemColorScheme]);
-
     const isDark = activeTheme === 'dark';
 
-    // Sync NativeWind color scheme
-    useEffect(() => {
-        setNWColorScheme(activeTheme as 'light' | 'dark');
-    }, [activeTheme, setNWColorScheme]);
-
-    const colors = isDark ? Colors.dark : Colors.light;
+    const colors = useMemo(() => {
+        return activeTheme === 'dark' ? Colors.dark : Colors.light;
+    }, [activeTheme]);
 
     const value = useMemo<ThemeContextValue>(
-        () => ({ activeTheme, preference, setPreference, colors, isDark }),
+        () => ({ 
+            activeTheme, 
+            preference, 
+            setPreference, 
+            colors, 
+            isDark 
+        }),
         [activeTheme, preference, setPreference, colors, isDark]
     );
 

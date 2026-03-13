@@ -1,0 +1,18 @@
+'Log files:
+/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-local/_logs/2026-03-13T04_45_59_572Z-debug-0.log
+
+# npm resolution error report
+
+While resolving: scope-mobile@1.0.0
+Found: react@19.1.0
+node_modules/react
+  react@"19.1.0" from the root project
+
+Could not resolve dependency:
+peer react@"^16.11.0" from react-native-dynamic@1.0.0
+node_modules/react-native-dynamic
+  react-native-dynamic@"*" from the root project
+
+Fix the upstream dependency conflict, or retry
+this command with --force or --legacy-peer-deps
+to accept an incorrect (and potentially broken) dependency resolution.
