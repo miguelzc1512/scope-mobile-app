@@ -80,9 +80,13 @@ const Button = React.forwardRef<React.ElementRef<typeof TouchableOpacity>, Butto
                 ) : children ? (
                     children
                 ) : (
-                    <Text className={cn(textVariants({ variant, size }))}>
+                    <Text 
+                        className={cn(textVariants({ variant, size }))}
+                        style={{ color: variant === 'destructive' ? '#FFFFFF' : colors.textPrimary }}
+                    >
                         {label}
                     </Text>
+
                 )}
             </TouchableOpacity>
         );

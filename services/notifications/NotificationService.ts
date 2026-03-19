@@ -3,7 +3,7 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { db } from '../firebase/firebase';
-import { doc, updateDoc, getDoc, getDocs, collection, query, where } from 'firebase/firestore';
+import { doc, setDoc, getDoc, getDocs, collection, query, where } from 'firebase/firestore';
 import { useAppStore } from '../../store/appStore';
 
 // Configure how notifications are handled when the app is foregrounded
@@ -12,6 +12,8 @@ Notifications.setNotificationHandler({
     shouldShowAlert: true,
     shouldPlaySound: true,
     shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
   }),
 });
 
@@ -65,10 +67,10 @@ export class NotificationService {
 
       // Save token to Firestore
       if (userId) {
-        await updateDoc(doc(db, 'users', userId), {
+        await setDoc(doc(db, 'users', userId), {
           pushToken: token,
           updatedAt: new Date().toISOString()
-        });
+        }, { merge: true });
         console.log('✅ Push Token saved to Firestore for user:', userId);
       }
     } catch (error) {

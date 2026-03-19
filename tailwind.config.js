@@ -11,12 +11,11 @@ module.exports = {
                     DEFAULT: "var(--surface)",
                     hover: "var(--surface-hover)",
                 },
-                text: {
-                    primary: "var(--text-primary)",
-                    secondary: "var(--text-secondary)",
-                    muted: "var(--text-muted)",
-                },
+                primary: "var(--text-primary)",
+                secondary: "var(--text-secondary)",
+                muted: "var(--text-muted)",
                 border: "var(--border)",
+
                 accent: {
                     DEFAULT: "var(--accent)",
                     foreground: "var(--accent-foreground)",

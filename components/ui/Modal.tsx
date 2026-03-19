@@ -15,12 +15,16 @@ import { X } from 'lucide-react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../../context/ThemeContext';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
     useSharedValue,
     useAnimatedStyle,
     withTiming,
     withSpring,
-    runOnJS
+    runOnJS,
+    useAnimatedScrollHandler,
+    interpolate,
+    Extrapolate
 } from 'react-native-reanimated';
 
 const { height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -48,6 +52,7 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
     const [visible, setVisible] = React.useState(isOpen);
     const opacity = useSharedValue(0);
     const translateY = useSharedValue(SCREEN_HEIGHT);
+    const scrollY = useSharedValue(0);
     const { colors: theme, isDark } = useTheme();
 
     const internalClose = () => {
@@ -76,41 +81,43 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
         }
     }, [isOpen]);
 
-    const scrollOffset = useRef(0);
-    const hasThresholdHapticThrown = useRef(false);
+    const scrollHandler = useAnimatedScrollHandler({
+        onScroll: (event) => {
+            scrollY.value = event.contentOffset.y;
+        },
+    });
 
-    const panResponder = useRef(
-        PanResponder.create({
-            onStartShouldSetPanResponder: () => false,
-            onMoveShouldSetPanResponder: (evt, gestureState) => {
-                const isPullingDown = gestureState.dy > 5;
-                const isAtTop = scrollOffset.current <= 0;
-                const isHeaderDrag = evt.nativeEvent.locationY < 80;
+    const isAtTop = useSharedValue(true);
+    const hasThresholdHapticThrown = useSharedValue(false);
 
-                return isPullingDown && (isAtTop || isHeaderDrag);
-            },
-            onPanResponderMove: (evt, gestureState) => {
-                if (gestureState.dy > 0) {
-                    translateY.value = gestureState.dy;
-
-                    if (gestureState.dy > 100 && !hasThresholdHapticThrown.current) {
-                        hasThresholdHapticThrown.current = true;
-                    } else if (gestureState.dy <= 100 && hasThresholdHapticThrown.current) {
-                        hasThresholdHapticThrown.current = false;
+    const panGesture = Gesture.Pan()
+        .onUpdate((event) => {
+            if (scrollY.value <= 0) {
+                // Moving down at the top of the scroll
+                if (event.translationY > 0) {
+                    translateY.value = event.translationY;
+                    
+                    if (translateY.value > 100 && !hasThresholdHapticThrown.value) {
+                        hasThresholdHapticThrown.value = true;
+                        runOnJS(Haptics.impactAsync)(Haptics.ImpactFeedbackStyle.Light);
+                    } else if (translateY.value <= 100 && hasThresholdHapticThrown.value) {
+                        hasThresholdHapticThrown.value = false;
                     }
-                }
-            },
-            onPanResponderRelease: (evt, gestureState) => {
-                hasThresholdHapticThrown.current = false;
-                if (gestureState.dy > 100 || gestureState.vy > 1.2) {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    internalClose();
                 } else {
-                    translateY.value = withSpring(0, SPRING_CONFIG);
+                    // Rubber band effect for pulling up
+                    translateY.value = event.translationY * 0.2;
                 }
             }
         })
-    ).current;
+        .onEnd((event) => {
+            hasThresholdHapticThrown.value = false;
+            if (translateY.value > 120 || (event.velocityY > 800 && translateY.value > 0)) {
+                runOnJS(Haptics.notificationAsync)(Haptics.NotificationFeedbackType.Success);
+                runOnJS(internalClose)();
+            } else {
+                translateY.value = withSpring(0, SPRING_CONFIG);
+            }
+        });
 
     const backdropStyle = useAnimatedStyle(() => ({
         opacity: opacity.value,
@@ -143,24 +150,26 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                         style={ms.keyboardView}
                         keyboardVerticalOffset={0}
                     >
-                        <Animated.View style={[
-                            ms.container,
-                            containerStyle,
-                            { backgroundColor: theme.surface },
-                            backgroundColor ? { backgroundColor } : null
-                        ]}>
-                            <View
-                                style={{
-                                    position: 'absolute',
-                                    top: '100%',
-                                    left: 0,
-                                    right: 0,
-                                    height: SCREEN_HEIGHT,
-                                    backgroundColor: backgroundColor || theme.surface,
-                                }}
-                            />
+                        <GestureDetector gesture={panGesture}>
+                            <Animated.View 
+                                style={[
+                                    ms.container,
+                                    containerStyle,
+                                    { backgroundColor: theme.surface },
+                                    backgroundColor ? { backgroundColor } : null
+                                ]}
+                            >
+                                <View
+                                    style={{
+                                        position: 'absolute',
+                                        top: '100%',
+                                        left: 0,
+                                        right: 0,
+                                        height: SCREEN_HEIGHT,
+                                        backgroundColor: backgroundColor || theme.surface,
+                                    }}
+                                />
 
-                            <View {...panResponder.panHandlers}>
                                 <View style={ms.grabberContainer}>
                                     <View style={[
                                         ms.grabber,
@@ -191,22 +200,20 @@ export function Modal({ isOpen, onClose, title, description, children, backgroun
                                         </Pressable>
                                     </View>
                                 )}
-                            </View>
 
-                            <ScrollView
-                                style={ms.scrollView}
-                                contentContainerStyle={ms.scrollContent}
-                                showsVerticalScrollIndicator={false}
-                                keyboardShouldPersistTaps="handled"
-                                bounces={true}
-                                onScroll={(e) => {
-                                    scrollOffset.current = e.nativeEvent.contentOffset.y;
-                                }}
-                                scrollEventThrottle={16}
-                            >
-                                {children}
-                            </ScrollView>
-                        </Animated.View>
+                                <Animated.ScrollView
+                                    onScroll={scrollHandler}
+                                    style={ms.scrollView}
+                                    contentContainerStyle={ms.scrollContent}
+                                    showsVerticalScrollIndicator={false}
+                                    keyboardShouldPersistTaps="handled"
+                                    bounces={true}
+                                    scrollEventThrottle={1}
+                                >
+                                    {children}
+                                </Animated.ScrollView>
+                            </Animated.View>
+                        </GestureDetector>
                     </KeyboardAvoidingView>
                 </View>
             </View>

@@ -5,16 +5,19 @@ import { useTheme } from '../../context/ThemeContext';
 import { useAppStore } from '../../store/appStore';
 import { auth } from '../../services/firebase/firebase';
 import { deleteUser } from 'firebase/auth';
+import { router } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { AlertTriangle, Trash2, ShieldAlert, CheckSquare, Square } from 'lucide-react-native';
 
 interface DeleteAccountModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onParentClose?: () => void;
 }
 
-export function DeleteAccountModal({ isOpen, onClose }: DeleteAccountModalProps) {
+export function DeleteAccountModal({ isOpen, onClose, onParentClose }: DeleteAccountModalProps) {
     const { colors, isDark } = useTheme();
-    const { user, purgeUserData } = useAppStore();
+    const { user, purgeUserData, firstName, logout } = useAppStore();
     const [step, setStep] = useState(1);
     const [nameInput, setNameInput] = useState('');
     const [hasConfirmedRisks, setHasConfirmedRisks] = useState(false);
@@ -28,34 +31,37 @@ export function DeleteAccountModal({ isOpen, onClose }: DeleteAccountModalProps)
         }
     }, [isOpen]);
 
-    const displayName = user?.displayName || 'Usuario';
+    const displayName = firstName || user?.displayName || 'Usuario';
 
     const handleDelete = async () => {
-        setLoading(true);
+        const uid = user?.uid;
+        const currentUser = auth.currentUser;
+        
+        // Critical Action Haptics
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+
+        // Immediate UI feedback: Close modals and trigger logout transition
+        onClose();
+        if (onParentClose) onParentClose();
+        
+        logout();
+        router.replace('/');
+
         try {
-            // 1. Purge theoretical Firestore data
-            await purgeUserData();
-
-            // 2. Delete Auth User
-            const currentUser = auth.currentUser;
+            // Background cleanup
+            if (uid) {
+                await purgeUserData(uid);
+            }
             if (currentUser) {
-                await deleteUser(currentUser);
+                try {
+                    await deleteUser(currentUser);
+                } catch (err) {
+                    console.warn("Background deleteUser failed:", err);
+                    await auth.signOut();
+                }
             }
-
-            Alert.alert("Cuenta Eliminada", "Tu cuenta y todos tus datos han sido borrados permanentemente.");
-            onClose();
         } catch (error: any) {
-            console.error("Delete account error:", error);
-            if (error.code === 'auth/requires-recent-login') {
-                Alert.alert(
-                    "Seguridad",
-                    "Por seguridad, esta acción requiere un inicio de sesión reciente. Por favor, cierra sesión e ingresa de nuevo para eliminar tu cuenta."
-                );
-            } else {
-                Alert.alert("Error", "No se pudo eliminar la cuenta. Inténtalo de nuevo más tarde.");
-            }
-        } finally {
-            setLoading(false);
+            console.error("Background deletion error:", error);
         }
     };
 

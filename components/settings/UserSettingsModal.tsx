@@ -18,7 +18,6 @@ import {
     Moon,
     Smartphone,
     Lock,
-    Fingerprint,
     Download,
     Trash2,
     HelpCircle,
@@ -101,6 +100,7 @@ function AccordionSection({ title, icon, children, isExpanded, onToggle, colors,
 
 export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
     const {
+        firstName,
         user,
         isGhostMode,
         toggleGhostMode,
@@ -110,8 +110,6 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
         currentPlan,
         logout,
         setSubscriptionModalOpen,
-        isBiometricsEnabled,
-        setBiometricsEnabled,
         notificationPreferences,
         updateNotificationPreferences
     } = useAppStore();
@@ -122,31 +120,6 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
     const [wantsToViewPlans, setWantsToViewPlans] = React.useState(false);
     const [expandedSection, setExpandedSection] = React.useState<string | null>(null);
 
-    const handleToggleBiometrics = async (value: boolean) => {
-        if (value) {
-            const hasHardware = await LocalAuthentication.hasHardwareAsync();
-            const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-
-            if (!hasHardware || !isEnrolled) {
-                Alert.alert(
-                    "No disponible",
-                    "Tu dispositivo no tiene biometría configurada o no es compatible."
-                );
-                return;
-            }
-
-            const result = await LocalAuthentication.authenticateAsync({
-                promptMessage: 'Autentícate para activar el acceso biométrico',
-                fallbackLabel: 'Usar contraseña',
-            });
-
-            if (result.success) {
-                setBiometricsEnabled(true);
-            }
-        } else {
-            setBiometricsEnabled(false);
-        }
-    };
 
     const toggleSection = (section: string) => {
         setExpandedSection(expandedSection === section ? null : section);
@@ -178,7 +151,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                     </View>
                     <View className="flex-row items-center mt-3 gap-2">
                         <Text style={{ color: colors.textPrimary }} className="text-xl font-bold">
-                            {user?.displayName || 'Usuario'}
+                            {firstName || user?.displayName || 'Usuario'}
                         </Text>
                         <View style={{ backgroundColor: currentPlan === 'Elite' ? '#FBBF24' : currentPlan === 'Pro' ? colors.textPrimary : colors.surfaceHover }} className="px-2 py-0.5 rounded-full">
                             <Text style={{ color: (currentPlan === 'Elite' || currentPlan === 'Pro') ? colors.background : colors.textMuted }} className="text-[10px] font-bold uppercase tracking-tighter">
@@ -317,23 +290,6 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                     onToggle={() => toggleSection('security')}
                     colors={colors}
                 >
-                    <View className="flex-row items-center justify-between p-4">
-                        <View className="flex-row items-center">
-                            <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-lg mr-3">
-                                <Fingerprint size={16} color={colors.textPrimary} />
-                            </View>
-                            <View>
-                                <Text style={{ color: colors.textPrimary }} className="font-medium">Acceso Biométrico</Text>
-                                <Text style={{ color: colors.textMuted }} className="text-[10px]">FaceID / TouchID</Text>
-                            </View>
-                        </View>
-                        <Switch
-                            value={isBiometricsEnabled}
-                            onValueChange={handleToggleBiometrics}
-                            trackColor={{ false: colors.border, true: colors.textPrimary }}
-                            thumbColor={isBiometricsEnabled ? colors.background : '#f4f3f4'}
-                        />
-                    </View>
                     <TouchableOpacity
                         className="flex-row items-center justify-between p-4"
                         style={{ borderTopWidth: 1, borderTopColor: colors.border }}
@@ -577,12 +533,8 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
 
             <DeleteAccountModal
                 isOpen={isDeleteModalOpen}
-                onClose={() => {
-                    setIsDeleteModalOpen(false);
-                    if (!user) {
-                        onClose(); // Logout was successful, close parent
-                    }
-                }}
+                onParentClose={onClose}
+                onClose={() => setIsDeleteModalOpen(false)}
             />
         </Modal>
     );

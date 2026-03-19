@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, Image, Platform, Dimensions, Linking } fr
 import { MotiView, AnimatePresence } from 'moti';
 import { useTheme } from '../context/ThemeContext';
 import { useAppStore } from '../store/appStore';
-import { Mail } from 'lucide-react-native';
+import { Mail, Eye, EyeOff } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { auth } from '../services/firebase/firebase';
@@ -63,6 +63,7 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
     const [password, setPassword] = useState('');
     const [loading, setLoading] = useState(false);
     const [isSignUp, setIsSignUp] = useState(false);
+    const [showPassword, setShowPassword] = useState(false);
 
     const handleSubmit = async () => {
         if (!email || !password) {
@@ -100,9 +101,9 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
         }
         try {
             await sendPasswordResetEmail(auth, email);
-            Alert.alert("Éxito", "Se ha enviado un correo para restablecer tu contraseña");
+            Alert.alert("Success", "Password reset email sent!");
         } catch (error: any) {
-            Alert.alert("Error", "No se pudo enviar el correo de recuperación");
+            Alert.alert("Error", "Could not send recovery email");
         }
     };
 
@@ -118,10 +119,10 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                 >
                     <View className="flex-row justify-between items-center mb-6">
                         <Text style={{ color: colors.textPrimary }} className="text-2xl font-bold">
-                            {isSignUp ? 'Crear Cuenta' : 'Iniciar Sesión'}
+                            {isSignUp ? 'Create Account' : 'Welcome Back'}
                         </Text>
                         <TouchableOpacity onPress={onClose} className="p-2">
-                            <Text style={{ color: colors.textMuted }} className="text-lg">Cerrar</Text>
+                            <Text style={{ color: colors.textMuted }} className="text-lg">Close</Text>
                         </TouchableOpacity>
                     </View>
 
@@ -131,7 +132,7 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                             <TextInput
                                 value={email}
                                 onChangeText={setEmail}
-                                placeholder="tu@email.com"
+                                placeholder="name@example.com"
                                 placeholderTextColor="#71717a"
                                 keyboardType="email-address"
                                 autoCapitalize="none"
@@ -141,35 +142,48 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                         </View>
 
                         <View className="mt-4">
-                            <Text style={{ color: colors.textMuted }} className="text-xs font-bold uppercase mb-2 ml-1">Contraseña</Text>
-                            <TextInput
-                                value={password}
-                                onChangeText={setPassword}
-                                placeholder="••••••••"
-                                placeholderTextColor="#71717a"
-                                secureTextEntry
-                                style={{ backgroundColor: isDark ? '#262626' : '#f4f4f5', color: colors.textPrimary }}
-                                className="p-4 rounded-xl text-base"
-                            />
+                            <Text style={{ color: colors.textMuted }} className="text-xs font-bold uppercase mb-2 ml-1">Password</Text>
+                            <View 
+                                style={{ backgroundColor: isDark ? '#262626' : '#f4f4f5' }}
+                                className="rounded-xl flex-row items-center pr-4"
+                            >
+                                <TextInput
+                                    value={password}
+                                    onChangeText={setPassword}
+                                    placeholder="••••••••"
+                                    placeholderTextColor="#71717a"
+                                    secureTextEntry={!showPassword}
+                                    style={{ color: colors.textPrimary }}
+                                    className="p-4 rounded-xl text-base flex-1"
+                                />
+                                <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
+                                    {showPassword ? (
+                                        <EyeOff size={20} color={colors.textMuted} />
+                                    ) : (
+                                        <Eye size={20} color={colors.textMuted} />
+                                    )}
+                                </TouchableOpacity>
+                            </View>
                         </View>
                     </View>
 
                     {!isSignUp && (
                         <TouchableOpacity onPress={handleForgotPassword} className="mb-6">
-                            <Text className="text-blue-500 text-sm font-medium">¿Olvidaste tu contraseña?</Text>
+                            <Text style={{ color: isDark ? '#ffffff' : '#000000' }} className="text-sm font-medium">Forgot password?</Text>
                         </TouchableOpacity>
                     )}
 
                     <TouchableOpacity
                         onPress={handleSubmit}
                         disabled={loading}
-                        className="bg-blue-600 w-full py-4 rounded-2xl flex-row items-center justify-center shadow-lg"
+                        style={{ backgroundColor: isDark ? '#ffffff' : '#000000' }}
+                        className="w-full py-4 rounded-2xl flex-row items-center justify-center shadow-lg"
                     >
                         {loading ? (
-                            <ActivityIndicator color="white" />
+                            <ActivityIndicator color={isDark ? '#000000' : '#ffffff'} />
                         ) : (
-                            <Text className="text-white font-bold text-lg">
-                                {isSignUp ? 'Registrarse' : 'Entrar'}
+                            <Text style={{ color: isDark ? '#000000' : '#ffffff' }} className="font-bold text-lg">
+                                {isSignUp ? 'Sign Up' : 'Sign In'}
                             </Text>
                         )}
                     </TouchableOpacity>
@@ -178,13 +192,27 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                         onPress={() => setIsSignUp(!isSignUp)}
                         className="mt-6 py-2"
                     >
-                        <Text style={{ color: colors.textMuted }} className="text-center text-sm">
-                            {isSignUp ? '¿Ya tienes cuenta? ' : '¿No tienes cuenta? '}
-                            <Text className="text-blue-500 font-bold underline">
-                                {isSignUp ? 'Inicia Sesión' : 'Regístrate'}
+                        <Text style={{ color: colors.textMuted, lineHeight: 24 }} className="text-center text-sm">
+                            {isSignUp ? "Already have an account? " : "Don't have an account? "}
+                            <Text 
+                                style={{ color: isDark ? '#ffffff' : '#000000' }}
+                                className="font-bold"
+                            >
+                                {isSignUp ? 'Login' : 'Sign Up'}
                             </Text>
                         </Text>
                     </TouchableOpacity>
+
+                    <View className="mt-8">
+                        <Text 
+                            style={{ color: colors.textMuted }} 
+                            className="text-[10px] leading-4 text-center px-2"
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                        >
+                            By continuing, you agree to our <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/terms')}>Terms</Text> and <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/privacy')}>Privacy Policy</Text>.
+                        </Text>
+                    </View>
                 </View>
             </KeyboardAvoidingView>
         </Modal>
@@ -368,22 +396,27 @@ export default function AuthScreen() {
                             <TouchableOpacity
                                 onPress={() => handleLogin('email')}
                                 disabled={loading}
-                                style={{ backgroundColor: isDark ? '#262626' : '#f4f4f5' }}
+                                style={{ backgroundColor: isDark ? '#ffffff' : '#000000' }}
                                 className="w-full py-4 rounded-2xl flex-row items-center justify-center shadow-sm"
                             >
                                 {loading ? (
-                                    <ActivityIndicator color={colors.textPrimary} />
+                                    <ActivityIndicator color={isDark ? '#000000' : '#ffffff'} />
                                 ) : (
                                     <>
-                                        <MailLogo color={colors.textPrimary} />
-                                        <Text style={{ color: colors.textPrimary }} className="font-bold ml-3 text-base">Continue with Email</Text>
+                                        <MailLogo color={isDark ? '#000000' : '#ffffff'} />
+                                        <Text style={{ color: isDark ? '#000000' : '#ffffff' }} className="font-bold ml-3 text-base">Continue with Email</Text>
                                     </>
                                 )}
                             </TouchableOpacity>
 
                             <View className="mt-8">
-                                <Text style={{ color: colors.textMuted }} className="text-center text-[10px] leading-4 px-8">
-                                    By continuing, you agree to our <Text className="underline" onPress={() => Linking.openURL('https://scope-finance.com/terms')}>Terms</Text> and <Text className="underline" onPress={() => Linking.openURL('https://scope-finance.com/privacy')}>Privacy Policy</Text>.
+                                <Text 
+                                    style={{ color: colors.textMuted }} 
+                                    className="text-[10px] leading-4 text-center px-4"
+                                    numberOfLines={1}
+                                    adjustsFontSizeToFit
+                                >
+                                    By continuing, you agree to our <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/terms')}>Terms</Text> and <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/privacy')}>Privacy Policy</Text>.
                                 </Text>
                             </View>
                         </MotiView>

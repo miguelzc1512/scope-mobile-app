@@ -3,7 +3,7 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NotificationService } from '../services/notifications/NotificationService';
 import { Commitment, Bucket, Income, CreditCard, Group } from '../types';
-import { db } from '../services/firebase/firebase';
+import { auth, db } from '../services/firebase/firebase';
 import {
   collection,
   doc,
@@ -12,7 +12,6 @@ import {
   onSnapshot,
   query,
   where,
-  updateDoc,
   getDocs,
   writeBatch
 } from 'firebase/firestore';
@@ -72,7 +71,15 @@ interface AppState {
   removeExtraPayment: (commitmentId: string, paymentId: string) => void;
   isBiometricsEnabled: boolean;
   setBiometricsEnabled: (enabled: boolean) => void;
-  purgeUserData: () => Promise<void>;
+  isOnboardingCompleted: boolean;
+  isWelcomeOverlayVisible: boolean;
+  setWelcomeOverlayVisible: (visible: boolean) => void;
+  firstName: string;
+  lastName: string;
+  email: string; // Add email here
+  completeOnboarding: (data: { firstName: string, lastName: string, source: string, purpose: string }) => Promise<void>;
+  markOnboardingComplete: (firstName: string, lastName: string) => void;
+  purgeUserData: (userId?: string) => Promise<void>;
   notificationPreferences: NotificationPreferences;
   updateNotificationPreferences: (prefs: Partial<NotificationPreferences>) => Promise<void>;
 }
@@ -92,7 +99,13 @@ export const useAppStore = create<AppState>()(
       language: 'es',
       setLanguage: (lang) => set({ language: lang }),
       isBiometricsEnabled: false,
-      setBiometricsEnabled: (enabled) => set({ isBiometricsEnabled: enabled }),
+      setBiometricsEnabled: (enabled: boolean) => set({ isBiometricsEnabled: enabled }),
+      isOnboardingCompleted: false, // Default to false for new users
+      isWelcomeOverlayVisible: false,
+      setWelcomeOverlayVisible: (visible) => set({ isWelcomeOverlayVisible: visible }),
+      firstName: '',
+      lastName: '',
+      email: '', // Initialize email
       notificationPreferences: {
         hub: true,
         cards: true,
@@ -105,9 +118,9 @@ export const useAppStore = create<AppState>()(
 
         const user = get().user;
         if (user?.uid) {
-          await updateDoc(doc(db, 'users', user.uid), {
+          await setDoc(doc(db, 'users', user.uid), {
             notificationPreferences: newPrefs
-          });
+          }, { merge: true });
         }
       },
       incomes: INITIAL_INCOMES,
@@ -137,9 +150,9 @@ export const useAppStore = create<AppState>()(
         const user = get().user;
         if (user?.uid) {
           const planMap: any = { 'Gratis': 'free', 'Pro': 'pro', 'Elite': 'elite' };
-          await updateDoc(doc(db, 'users', user.uid), {
+          await setDoc(doc(db, 'users', user.uid), {
             plan: planMap[plan] || 'free'
-          });
+          }, { merge: true });
         }
       },
       isSubscriptionModalOpen: false,
@@ -300,9 +313,21 @@ export const useAppStore = create<AppState>()(
       isAuthenticated: false,
       setUser: (user) => set({ user, isAuthenticated: !!user }),
       logout: () => {
+        auth.signOut().catch(() => {});
+        // Explicitly clear persistent storage to avoid re-hydration issues entirely
+        AsyncStorage.removeItem('scope-app-storage').catch(() => {});
+        // Also tell the persistence middleware to clear its internal state if possible
+        useAppStore.persist?.clearStorage();
+        
         set({
           user: null,
           isAuthenticated: false,
+          isOnboardingCompleted: false,
+          isWelcomeOverlayVisible: false,
+          firstName: '',
+          lastName: '',
+          email: '', // Add email to reset
+          currentPlan: 'Gratis',
           incomes: [],
           cards: [],
           commitments: [],
@@ -322,11 +347,31 @@ export const useAppStore = create<AppState>()(
             if (data.incomes) set({ incomes: data.incomes });
             if (data.buckets) set({ buckets: data.buckets });
             if (data.language) set({ language: data.language });
+            if (data.firstName) set({ firstName: data.firstName });
+            if (data.lastName) set({ lastName: data.lastName });
             if (data.notificationPreferences) set({ notificationPreferences: data.notificationPreferences });
+            if (data.onboarding?.completed !== undefined) {
+              // Only auto-sync completion status if we're not currently showing the welcome overlay
+              // to prevent premature unmounting of the OnboardingScreen
+              if (!get().isWelcomeOverlayVisible) {
+                set({ isOnboardingCompleted: data.onboarding.completed });
+              }
+            } else {
+              // If field is missing, it's a new or old user without onboarding record
+              // For safety, if user has data (incomes/cards), assume completed
+              if (!get().isWelcomeOverlayVisible && data.incomes?.length > 0) {
+                set({ isOnboardingCompleted: true });
+              } else if (!get().isWelcomeOverlayVisible) {
+                set({ isOnboardingCompleted: false });
+              }
+            }
             if (data.plan) {
               const planMap: any = { 'free': 'Gratis', 'pro': 'Pro', 'elite': 'Elite' };
               set({ currentPlan: planMap[data.plan] || 'Gratis' });
             }
+          } else {
+            // Document doesn't exist yet -> New user
+            set({ isOnboardingCompleted: false });
           }
         });
 
@@ -372,18 +417,47 @@ export const useAppStore = create<AppState>()(
         };
       },
 
+      completeOnboarding: async (data) => {
+        const user = get().user;
+        if (!user?.uid) return;
+
+        const onboardingData = {
+          completed: true,
+          source: data.source,
+          purpose: data.purpose,
+          completedAt: new Date().toISOString()
+        };
+
+        await setDoc(doc(db, 'users', user.uid), {
+          firstName: data.firstName,
+          lastName: data.lastName,
+          email: user.email,
+          onboarding: onboardingData
+        }, { merge: true });
+        // Does NOT set isOnboardingCompleted — caller shows welcome screen first
+      },
+
+      markOnboardingComplete: (firstName, lastName) => {
+        set({ 
+          isOnboardingCompleted: true, 
+          isWelcomeOverlayVisible: false,
+          firstName, 
+          lastName 
+        });
+      },
+
       // Firestore Persisters
       persistIncome: async () => {
         const user = get().user;
         if (!user?.uid) return;
         const incomes = get().incomes;
-        await updateDoc(doc(db, 'users', user.uid), { incomes });
+        await setDoc(doc(db, 'users', user.uid), { incomes }, { merge: true });
       },
       persistBucket: async () => {
         const user = get().user;
         if (!user?.uid) return;
         const buckets = get().buckets;
-        await updateDoc(doc(db, 'users', user.uid), { buckets });
+        await setDoc(doc(db, 'users', user.uid), { buckets }, { merge: true });
       },
       persistCard: async (card: CreditCard) => {
         const user = get().user;
@@ -429,11 +503,10 @@ export const useAppStore = create<AppState>()(
           await deleteDoc(doc(db, fsCollection, id));
         }
       },
-      purgeUserData: async () => {
-        const user = get().user;
-        if (!user?.uid) return;
+      purgeUserData: async (userId?: string) => {
+        const uid = userId || get().user?.uid;
+        if (!uid) return;
 
-        const uid = user.uid;
         const batch = writeBatch(db);
 
         try {
@@ -448,7 +521,6 @@ export const useAppStore = create<AppState>()(
           commitmentsSnap.forEach((d) => batch.delete(d.ref));
 
           // 3. Update Groups (remove member)
-          // Note: In a real app we might want to delete the group if they are the only member
           const groupsQuery = query(collection(db, 'groups'), where('members', 'array-contains', uid));
           const groupsSnap = await getDocs(groupsQuery);
 
@@ -467,12 +539,18 @@ export const useAppStore = create<AppState>()(
 
           // Commit all deletions
           await batch.commit();
-
-          // Clear local state
-          get().logout();
         } catch (error) {
-          console.error("❌ purgeUserData error:", error);
-          throw error;
+          console.error("❌ purgeUserData partial failure:", error);
+          // We continue to logout even if the server-side cleanup had some issues
+        } finally {
+          // Nuclear option: clear persisted storage to prevent "cache raro"
+          try {
+            await AsyncStorage.removeItem('scope-app-storage');
+          } catch (e) {
+            console.error("Error clearing AsyncStorage:", e);
+          }
+          // Clear local state and trigger UI transition NO MATTER WHAT
+          get().logout();
         }
       }
     }),

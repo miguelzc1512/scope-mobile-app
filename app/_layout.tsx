@@ -39,6 +39,7 @@ const asyncStoragePersister = createAsyncStoragePersister({
 
 import { useAppStore } from '../store/appStore';
 import AuthScreen from './auth';
+import OnboardingScreen from './onboarding';
 import { SubscriptionPlanModal } from '../components/settings/SubscriptionPlanModal';
 import { NotificationService } from '../services/notifications/NotificationService';
 
@@ -46,26 +47,38 @@ import { NotificationService } from '../services/notifications/NotificationServi
 function ThemedLayout() {
     const { isDark, activeTheme } = useTheme();
     const isAuthenticated = useAppStore(state => state.isAuthenticated);
+    const isOnboardingCompleted = useAppStore(state => state.isOnboardingCompleted);
+    const isWelcomeOverlayVisible = useAppStore(state => state.isWelcomeOverlayVisible);
     const { isSubscriptionModalOpen, setSubscriptionModalOpen } = useAppStore();
 
     return (
         <View style={{ flex: 1 }} className={activeTheme === 'dark' ? 'dark' : ''}>
             <NavigationThemeProvider value={activeTheme === 'dark' ? DarkTheme : DefaultTheme}>
                 <QueryClientProvider client={queryClient}>
-                    {!isAuthenticated ? (
-                        <AuthScreen />
-                    ) : (
-                        <>
-                            <Stack screenOptions={{ headerShown: false }}>
-                                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                                <Stack.Screen name="groups/[id]" options={{ presentation: 'modal' }} />
-                                <Stack.Screen name="+not-found" />
-                            </Stack>
-                            <SubscriptionPlanModal
-                                isOpen={isSubscriptionModalOpen}
-                                onClose={() => setSubscriptionModalOpen(false)}
-                            />
-                        </>
+                    {/* Stack always renders so NavigationContainer is always available */}
+                    <Stack screenOptions={{ headerShown: false }}>
+                        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+                        <Stack.Screen name="groups/[id]" options={{ presentation: 'modal' }} />
+                        <Stack.Screen name="+not-found" />
+                    </Stack>
+
+                    <SubscriptionPlanModal
+                        isOpen={isSubscriptionModalOpen}
+                        onClose={() => setSubscriptionModalOpen(false)}
+                    />
+
+                    {/* Auth overlay — shown when not logged in */}
+                    {!isAuthenticated && (
+                        <View style={{ position: 'absolute', inset: 0 }}>
+                            <AuthScreen />
+                        </View>
+                    )}
+
+                    {/* Onboarding overlay — shown after login but before onboarding done */}
+                    {isAuthenticated && (!isOnboardingCompleted || isWelcomeOverlayVisible) && (
+                        <View style={{ position: 'absolute', inset: 0 }}>
+                            <OnboardingScreen />
+                        </View>
                     )}
                 </QueryClientProvider>
             </NavigationThemeProvider>
