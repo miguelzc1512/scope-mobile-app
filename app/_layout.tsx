@@ -91,6 +91,7 @@ export default function RootLayout() {
         // Add your custom fonts here
     });
 
+    const hasHydrated = useAppStore(state => state.hasHydrated);
     const setUser = useAppStore(state => state.setUser);
     const syncData = useAppStore(state => state.syncData);
 
@@ -109,7 +110,7 @@ export default function RootLayout() {
             }
         });
 
-        if (loaded) {
+        if (loaded && hasHydrated) {
             SplashScreen.hideAsync().catch(() => { });
             persistQueryClient({
                 queryClient,
@@ -121,9 +122,9 @@ export default function RootLayout() {
             unsubscribe();
             if (syncUnsubscribe) syncUnsubscribe();
         };
-    }, [loaded, setUser, syncData]);
+    }, [loaded, hasHydrated, setUser, syncData]);
 
-    if (!loaded) return null;
+    if (!loaded || !hasHydrated) return null;
 
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>

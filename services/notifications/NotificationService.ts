@@ -24,12 +24,7 @@ export class NotificationService {
   static async registerForPushNotificationsAsync(userId: string) {
     let token;
 
-    // Return early if not on iOS
-    if (Platform.OS !== 'ios') {
-      return;
-    }
-
-    // Request permissions (works on Simulator for Local Notifications)
+    // Request permissions (works on iOS and Android 13+)
     const { status: existingStatus } = await Notifications.getPermissionsAsync();
     let finalStatus = existingStatus;
     if (existingStatus !== 'granted') {

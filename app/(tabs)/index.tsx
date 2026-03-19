@@ -18,6 +18,8 @@ import { PLAN_LIMITS } from '../../utils/planLimits';
 import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 import { Settings, User, Eye, EyeOff, CreditCard as CreditCardIcon, Repeat, Archive, Wallet, ChevronDown, ChevronUp, Plus, Activity, Lock } from 'lucide-react-native';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
+import { GuidePulse } from '../../components/ui/GuidePulse';
+import { GuideArrow } from '../../components/ui/GuideArrow';
 import { CreditCard, Commitment } from '../../types';
 import { useTheme } from '../../context/ThemeContext';
 import { formatCurrency } from '../../utils/currency';
@@ -33,7 +35,7 @@ import { NotificationService } from '../../services/notifications/NotificationSe
 
 
 export default function DashboardScreen() {
-    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, buckets, addCommitment, updateCommitment, deleteCommitment, setUser, user, currentPlan } = useAppStore();
+    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, buckets, addCommitment, updateCommitment, deleteCommitment, setUser, user, currentPlan, guideStep, setGuideStep } = useAppStore();
     const { colors, isDark } = useTheme();
     // const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]); // Removed in favor of central totals
 
@@ -206,7 +208,12 @@ export default function DashboardScreen() {
                     </TouchableOpacity>
                     <TouchableOpacity
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
-                        onPress={() => setShowSettings(true)}
+                        onPress={() => {
+                            if (guideStep === 'settings') {
+                                setGuideStep('income_manager');
+                            }
+                            setShowSettings(true);
+                        }}
                     >
                         <User color={colors.textPrimary} size={20} />
                     </TouchableOpacity>
@@ -217,6 +224,13 @@ export default function DashboardScreen() {
                 className="flex-1 px-4"
                 contentContainerStyle={{ paddingTop: insets.top + 100, paddingBottom: 100 }}
                 showsVerticalScrollIndicator={false}
+                onScroll={(event) => {
+                    const offsetY = event.nativeEvent.contentOffset.y;
+                    if (guideStep === 'scroll_to_commitments' && offsetY > 100) {
+                        setGuideStep('add_commitment');
+                    }
+                }}
+                scrollEventThrottle={16}
             >
 
                 {/* Main Ring / Status Card */}
@@ -315,30 +329,42 @@ export default function DashboardScreen() {
                     </Card>
 
 
-                    <View className="flex-row gap-3 mt-4 px-1">
-                        <Button
-                            variant="secondary"
-                            className="flex-1 bg-surface border border-border rounded-xl py-4"
-                            onPress={() => {
-                                const limit = PLAN_LIMITS[currentPlan].maxDeudas;
-                                if (commitments.filter(c => c.type === 'debt').length >= limit) {
-                                    setPremiumFeature({ name: 'Deudas Activas', limit });
-                                    setShowPremiumModal(true);
-                                } else {
-                                    Haptics.selectionAsync();
-                                    setShowAddModal(true);
-                                }
-                            }}
-                        >
-                            <View className="flex-row items-center justify-center gap-2">
-                                {commitments.filter(c => c.type === 'debt').length >= PLAN_LIMITS[currentPlan].maxDeudas ? (
-                                    <Lock size={16} color={colors.textMuted} />
-                                ) : (
-                                    <Plus size={16} color={colors.textPrimary} />
-                                )}
-                                <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-wider">Compromiso</Text>
-                            </View>
-                        </Button>
+                    <View className="flex-row gap-3 mt-4 px-1" style={{ zIndex: guideStep === 'add_commitment' ? 200 : 1 }}>
+                        <View style={{ flex: 1, position: 'relative' }}>
+                            <Button
+                                variant="secondary"
+                                className="flex-1 bg-surface border border-border rounded-xl py-4"
+                                style={{ width: '100%' }}
+                                onPress={() => {
+                                    const limit = PLAN_LIMITS[currentPlan].maxDeudas;
+                                    if (commitments.filter(c => c.type === 'debt').length >= limit) {
+                                        setPremiumFeature({ name: 'Deudas Activas', limit });
+                                        setShowPremiumModal(true);
+                                    } else {
+                                        if (guideStep === 'add_commitment') {
+                                            setGuideStep(null);
+                                        }
+                                        Haptics.selectionAsync();
+                                        setShowAddModal(true);
+                                    }
+                                }}
+                            >
+                                <View className="flex-row items-center justify-center gap-2">
+                                    {commitments.filter(c => c.type === 'debt').length >= PLAN_LIMITS[currentPlan].maxDeudas ? (
+                                        <Lock size={16} color={colors.textMuted} />
+                                    ) : (
+                                        <Plus size={16} color={colors.textPrimary} />
+                                    )}
+                                    <Text style={{ color: colors.textPrimary }} className="font-bold text-xs uppercase tracking-wider">Compromiso</Text>
+                                </View>
+                            </Button>
+                            <GuidePulse
+                                visible={guideStep === 'add_commitment'}
+                                message="Crea tu primer compromiso"
+                                position={{ top: 5, right: 60 }}
+                                messageOffset={{ x: 0, y: 0 }}
+                            />
+                        </View>
                         <Button
                             variant="secondary"
                             className="flex-1 bg-surface border border-border rounded-xl py-4"
@@ -516,6 +542,11 @@ export default function DashboardScreen() {
                 onUpdateExpense={setSelectedHubExpense}
             />
 
+            <GuideArrow
+                visible={guideStep === 'scroll_to_commitments'}
+                message="Desliza hacia abajo para continuar"
+            />
+
             <UserSettingsModal
                 isOpen={showSettings}
                 onClose={() => setShowSettings(false)}
@@ -526,6 +557,17 @@ export default function DashboardScreen() {
                 onClose={() => setShowPremiumModal(false)}
                 featureName={premiumFeature.name}
                 limitValue={premiumFeature.limit}
+            />
+
+            {/* Guide Step 1: Pulsing Settings Icon */}
+            <GuidePulse
+                visible={guideStep === 'settings'}
+                message="Comencemos por configurar tu primer ingreso"
+                position={{
+                    top: (Platform.OS === 'android' ? 13 : insets.top) + 13,
+                    right: 33 // 16 (px-4) + 24 (LiquidGlass px-6) + 20 (half button)
+                }}
+                messageOffset={{ x: -35, y: 10 }}
             />
         </View >
     );

@@ -5,6 +5,8 @@ import { useTheme } from '../context/ThemeContext';
 import { useAppStore } from '../store/appStore';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronRight, Check, User, Search, Target, Zap, Crown, Trophy, ShieldCheck } from 'lucide-react-native';
+import { NotificationRequestModal } from '../components/onboarding/NotificationRequestModal';
+import { NotificationService } from '../services/notifications/NotificationService';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -67,15 +69,18 @@ const PURPOSES = [
 
 export default function OnboardingScreen() {
     const { colors, isDark } = useTheme();
-    const { 
-        completeOnboarding, 
-        markOnboardingComplete, 
+    const {
+        completeOnboarding,
+        markOnboardingComplete,
         setCurrentPlan,
         isWelcomeOverlayVisible,
-        setWelcomeOverlayVisible
+        setWelcomeOverlayVisible,
+        setGuideStep
     } = useAppStore();
+    const user = useAppStore(state => state.user);
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
+    const [isNotificationModalVisible, setNotificationModalVisible] = useState(false);
 
     // Form State
     const [firstName, setFirstName] = useState('');
@@ -91,7 +96,7 @@ export default function OnboardingScreen() {
         if (step === 1 && (!firstName || !lastName)) return;
         if (step === 2 && (!source || (source === 'Other' && !otherSource))) return;
         if (step === 3 && !purpose) return;
-        
+
         if (step < 4) {
             setStep(step + 1);
         } else {
@@ -112,7 +117,7 @@ export default function OnboardingScreen() {
 
             const finalPlan = planOverride || selectedPlan;
             await setCurrentPlan(finalPlan);
-            
+
             await completeOnboarding({
                 firstName,
                 lastName,
@@ -126,6 +131,25 @@ export default function OnboardingScreen() {
         } finally {
             setLoading(false);
         }
+    };
+
+    const handleOnboardingFinalize = (fName: string, lName: string) => {
+        setGuideStep('settings');
+        setWelcomeOverlayVisible(false);
+        markOnboardingComplete(fName, lName);
+    };
+
+    const handleAcceptNotifications = async () => {
+        if (user?.uid) {
+            await NotificationService.registerForPushNotificationsAsync(user.uid);
+        }
+        setNotificationModalVisible(false);
+        handleOnboardingFinalize(firstName, lastName);
+    };
+
+    const handleSkipNotifications = () => {
+        setNotificationModalVisible(false);
+        handleOnboardingFinalize(firstName, lastName);
     };
 
     const renderStep = () => {
@@ -455,88 +479,88 @@ export default function OnboardingScreen() {
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 className="flex-1 justify-center pt-24"
             >
-                <MotiView 
+                <MotiView
                     style={{ flex: 1 }}
                     animate={{ opacity: isWelcomeOverlayVisible ? 0 : 1 }}
                     transition={{ type: 'timing', duration: 400 }}
                 >
                     {/* Progress Indicators */}
-                <View className="flex-row justify-center space-x-2 mb-8">
-                    {[1, 2, 3, 4].map((s) => (
-                        <View
-                            key={s}
-                            style={{
-                                width: step === s ? 24 : 8,
-                                height: 8,
-                                borderRadius: 4,
-                                backgroundColor: step === s ? (isDark ? '#ffffff' : '#000000') : (isDark ? '#3f3f46' : '#d4d4d8')
-                            }}
-                        />
-                    ))}
-                </View>
+                    <View className="flex-row justify-center space-x-2 mb-8">
+                        {[1, 2, 3, 4].map((s) => (
+                            <View
+                                key={s}
+                                style={{
+                                    width: step === s ? 24 : 8,
+                                    height: 8,
+                                    borderRadius: 4,
+                                    backgroundColor: step === s ? (isDark ? '#ffffff' : '#000000') : (isDark ? '#3f3f46' : '#d4d4d8')
+                                }}
+                            />
+                        ))}
+                    </View>
 
-                <AnimatePresence exitBeforeEnter>
-                    {renderStep()}
-                </AnimatePresence>
+                    <AnimatePresence exitBeforeEnter>
+                        {renderStep()}
+                    </AnimatePresence>
 
-                <View className="px-8 mt-12 pb-12">
-                    {/* Free trial hint — only on step 4 with a paid plan */}
-                    {step === 4 && selectedPlan !== 'Gratis' && (() => {
-                        const plan = PLANS.find(p => p.id === selectedPlan);
-                        const monthlyPrice = parseFloat(plan?.price || '0');
-                        const yearlyTotal = (monthlyPrice * 10).toFixed(2);
-                        const yearlyPerMonth = (monthlyPrice * 10 / 12).toFixed(2);
-                        return (
-                            <View className="items-center mb-3">
-                                <Text style={{ color: colors.textMuted }} className="text-xs text-center">
-                                    {billingCycle === 'monthly'
-                                        ? `1 mes gratis · luego $${monthlyPrice.toFixed(2)}/mes`
-                                        : `1 mes gratis · luego $${yearlyTotal}/año ($${yearlyPerMonth}/mes)`
-                                    }
-                                </Text>
-                            </View>
-                        );
-                    })()}
+                    <View className="px-8 mt-12 pb-12">
+                        {/* Free trial hint — only on step 4 with a paid plan */}
+                        {step === 4 && selectedPlan !== 'Gratis' && (() => {
+                            const plan = PLANS.find(p => p.id === selectedPlan);
+                            const monthlyPrice = parseFloat(plan?.price || '0');
+                            const yearlyTotal = (monthlyPrice * 10).toFixed(2);
+                            const yearlyPerMonth = (monthlyPrice * 10 / 12).toFixed(2);
+                            return (
+                                <View className="items-center mb-3">
+                                    <Text style={{ color: colors.textMuted }} className="text-xs text-center">
+                                        {billingCycle === 'monthly'
+                                            ? `1 mes gratis · luego $${monthlyPrice.toFixed(2)}/mes`
+                                            : `1 mes gratis · luego $${yearlyTotal}/año ($${yearlyPerMonth}/mes)`
+                                        }
+                                    </Text>
+                                </View>
+                            );
+                        })()}
 
-                    <TouchableOpacity
-                        onPress={handleNext}
-                        disabled={loading || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)}
-                        style={{
-                            backgroundColor: isDark ? '#ffffff' : '#000000',
-                            opacity: (loading || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)) ? 0.5 : 1
-                        }}
-                        className="w-full py-5 rounded-2xl flex-row items-center justify-center shadow-lg"
-                    >
-                        {loading ? (
-                            <ActivityIndicator color={isDark ? '#000000' : '#ffffff'} />
-                        ) : (
-                            <>
-                                <Text style={{ color: isDark ? '#000000' : '#ffffff' }} className="font-bold text-lg mr-2">
-                                    {step === 4 ? `Upgrade to ${selectedTab}` : 'Continue'}
-                                </Text>
-                                {step < 4 && <ChevronRight size={20} color={isDark ? '#000000' : '#ffffff'} />}
-                                {step === 4 && <Trophy size={20} color={isDark ? '#000000' : '#ffffff'} />}
-                            </>
-                        )}
-                    </TouchableOpacity>
-
-                    {step > 1 && (
                         <TouchableOpacity
-                            onPress={() => {
-                                if (step === 4) {
-                                    handleSubmit('Gratis');
-                                } else {
-                                    setStep(step - 1);
-                                }
+                            onPress={handleNext}
+                            disabled={loading || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)}
+                            style={{
+                                backgroundColor: isDark ? '#ffffff' : '#000000',
+                                opacity: (loading || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)) ? 0.5 : 1
                             }}
-                            className="mt-6 py-2"
+                            className="w-full py-5 rounded-2xl flex-row items-center justify-center shadow-lg"
                         >
-                            <Text style={{ color: colors.textMuted }} className="text-center font-medium">
-                                {step === 4 ? 'Continue for Free' : 'Back'}
-                            </Text>
+                            {loading ? (
+                                <ActivityIndicator color={isDark ? '#000000' : '#ffffff'} />
+                            ) : (
+                                <>
+                                    <Text style={{ color: isDark ? '#000000' : '#ffffff' }} className="font-bold text-lg mr-2">
+                                        {step === 4 ? `Upgrade to ${selectedTab}` : 'Continue'}
+                                    </Text>
+                                    {step < 4 && <ChevronRight size={20} color={isDark ? '#000000' : '#ffffff'} />}
+                                    {step === 4 && <Trophy size={20} color={isDark ? '#000000' : '#ffffff'} />}
+                                </>
+                            )}
                         </TouchableOpacity>
-                    )}
-                </View>
+
+                        {step > 1 && (
+                            <TouchableOpacity
+                                onPress={() => {
+                                    if (step === 4) {
+                                        handleSubmit('Gratis');
+                                    } else {
+                                        setStep(step - 1);
+                                    }
+                                }}
+                                className="mt-6 py-2"
+                            >
+                                <Text style={{ color: colors.textMuted }} className="text-center font-medium">
+                                    {step === 4 ? 'Continue for Free' : 'Back'}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
                 </MotiView>
             </KeyboardAvoidingView>
 
@@ -556,16 +580,16 @@ export default function OnboardingScreen() {
                             paddingHorizontal: 40
                         }}
                     >
-                            <MotiView
-                                from={{ opacity: 0, translateY: 10 }}
-                                animate={{ opacity: 1, translateY: 0 }}
-                                transition={{ type: 'timing', duration: 700, delay: 500 }}
-                                style={{ alignItems: 'center' }}
-                            >
-                                {/* Bilingual greeting */}
-                                <Text style={{ color: isDark ? '#71717a' : '#a1a1aa', fontSize: 13, letterSpacing: 4, marginBottom: 8, fontWeight: '600' }}>
-                                    BIENVENIDO
-                                </Text>
+                        <MotiView
+                            from={{ opacity: 0, translateY: 10 }}
+                            animate={{ opacity: 1, translateY: 0 }}
+                            transition={{ type: 'timing', duration: 700, delay: 500 }}
+                            style={{ alignItems: 'center' }}
+                        >
+                            {/* Bilingual greeting */}
+                            <Text style={{ color: isDark ? '#71717a' : '#a1a1aa', fontSize: 13, letterSpacing: 4, marginBottom: 8, fontWeight: '600' }}>
+                                BIENVENIDO
+                            </Text>
                             <Text style={{ color: colors.textPrimary, fontSize: 42, fontWeight: '900', textAlign: 'center', lineHeight: 48, marginBottom: 8 }}>
                                 Welcome
                             </Text>
@@ -576,7 +600,9 @@ export default function OnboardingScreen() {
 
                             {/* Start button */}
                             <TouchableOpacity
-                                onPress={() => markOnboardingComplete(firstName, lastName)}
+                                onPress={() => {
+                                    setNotificationModalVisible(true);
+                                }}
                                 style={{
                                     backgroundColor: isDark ? '#ffffff' : '#000000',
                                     borderRadius: 100,
@@ -594,6 +620,12 @@ export default function OnboardingScreen() {
                     </MotiView>
                 )}
             </AnimatePresence>
+
+            <NotificationRequestModal
+                isVisible={isNotificationModalVisible}
+                onAccept={handleAcceptNotifications}
+                onSkip={handleSkipNotifications}
+            />
         </View>
     );
 }

@@ -26,9 +26,11 @@ import {
     Info,
     Share2,
     AlertTriangle,
+    Plus,
 } from 'lucide-react-native';
 
 import { useAppStore, getTotalIncome } from '../../store/appStore';
+import { GuidePulse } from '../ui/GuidePulse';
 import { useTheme, ThemePreference } from '../../context/ThemeContext';
 import { auth } from '../../services/firebase/firebase';
 import { signOut } from 'firebase/auth';
@@ -108,6 +110,9 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
         setLanguage,
         incomes,
         currentPlan,
+        email,
+        guideStep,
+        setGuideStep,
         logout,
         setSubscriptionModalOpen,
         notificationPreferences,
@@ -119,7 +124,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
     const [isDeleteModalOpen, setIsDeleteModalOpen] = React.useState(false);
     const [wantsToViewPlans, setWantsToViewPlans] = React.useState(false);
     const [expandedSection, setExpandedSection] = React.useState<string | null>(null);
-
+    const [shouldCloseParent, setShouldCloseParent] = React.useState(false);
 
     const toggleSection = (section: string) => {
         setExpandedSection(expandedSection === section ? null : section);
@@ -141,7 +146,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} title="Configuración" onFullyClosed={handleFullyClosed}>
-            <ScrollView className="space-y-2 px-4 py-4 pb-20" showsVerticalScrollIndicator={false}>
+            <ScrollView className="space-y-4 px-4 py-4 pb-20" showsVerticalScrollIndicator={false}>
 
                 {/* User Info Section */}
                 <View className="items-center py-6">
@@ -187,8 +192,19 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                     {/* Income Manager */}
                     <TouchableOpacity
                         className="flex-row items-center justify-between p-4 rounded-[24px] mt-2"
-                        style={{ backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
-                        onPress={() => setIsIncomeModalOpen(true)}
+                        style={{
+                            backgroundColor: colors.surface,
+                            borderWidth: 1,
+                            borderColor: colors.border,
+                            zIndex: guideStep === 'income_manager' ? 100 : 1,
+                            elevation: guideStep === 'income_manager' ? 10 : 0
+                        }}
+                        onPress={() => {
+                            if (guideStep === 'income_manager') {
+                                setGuideStep('add_income');
+                            }
+                            setIsIncomeModalOpen(true);
+                        }}
                     >
                         <View className="flex-row items-center">
                             <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-lg mr-3">
@@ -200,6 +216,13 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                             </View>
                         </View>
                         <ChevronRight size={16} color={colors.textMuted} />
+
+                        <GuidePulse
+                            visible={guideStep === 'income_manager'}
+                            message="En esta sección podras configurar todos tus ingresos"
+                            position={{ top: 10, right: 20 }}
+                            messageOffset={{ x: -35, y: 0 }}
+                        />
                     </TouchableOpacity>
                 </View>
 
@@ -524,6 +547,16 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
             <IncomeManagerModal
                 isOpen={isIncomeModalOpen}
                 onClose={() => setIsIncomeModalOpen(false)}
+                onSuccess={() => {
+                    setIsIncomeModalOpen(false);
+                    setShouldCloseParent(true);
+                }}
+                onFullyClosed={() => {
+                    if (shouldCloseParent) {
+                        setShouldCloseParent(false);
+                        onClose();
+                    }
+                }}
             />
 
             <SecuritySettingsModal
@@ -539,4 +572,3 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
         </Modal>
     );
 }
-

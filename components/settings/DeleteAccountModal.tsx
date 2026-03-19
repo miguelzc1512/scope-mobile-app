@@ -13,15 +13,17 @@ interface DeleteAccountModalProps {
     isOpen: boolean;
     onClose: () => void;
     onParentClose?: () => void;
+    onFullyClosed?: () => void;
 }
 
-export function DeleteAccountModal({ isOpen, onClose, onParentClose }: DeleteAccountModalProps) {
+export function DeleteAccountModal({ isOpen, onClose, onParentClose, onFullyClosed }: DeleteAccountModalProps) {
     const { colors, isDark } = useTheme();
     const { user, purgeUserData, firstName, logout } = useAppStore();
     const [step, setStep] = useState(1);
     const [nameInput, setNameInput] = useState('');
     const [hasConfirmedRisks, setHasConfirmedRisks] = useState(false);
     const [loading, setLoading] = useState(false);
+    const [shouldCloseParent, setShouldCloseParent] = useState(false);
 
     useEffect(() => {
         if (isOpen) {
@@ -42,7 +44,9 @@ export function DeleteAccountModal({ isOpen, onClose, onParentClose }: DeleteAcc
 
         // Immediate UI feedback: Close modals and trigger logout transition
         onClose();
-        if (onParentClose) onParentClose();
+        if (onParentClose) {
+            setShouldCloseParent(true);
+        }
         
         logout();
         router.replace('/');
@@ -195,7 +199,17 @@ export function DeleteAccountModal({ isOpen, onClose, onParentClose }: DeleteAcc
     };
 
     return (
-        <Modal isOpen={isOpen} onClose={onClose} title="Eliminar Cuenta">
+        <Modal 
+            isOpen={isOpen} 
+            onClose={onClose} 
+            title="Eliminar Cuenta"
+            onFullyClosed={() => {
+                if (shouldCloseParent && onParentClose) {
+                    onParentClose();
+                }
+                if (onFullyClosed) onFullyClosed();
+            }}
+        >
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 className="px-6 pb-12 pt-2"

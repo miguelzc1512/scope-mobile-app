@@ -4,17 +4,20 @@ import { Modal } from '../ui/Modal';
 import { useTheme } from '../../context/ThemeContext';
 import { Plus, Trash2, Edit2, DollarSign, Wallet } from 'lucide-react-native';
 import { useAppStore, getTotalIncome } from '../../store/appStore';
+import { GuidePulse } from '../ui/GuidePulse';
 import { formatCurrency } from '../../utils/currency';
 import { Income } from '../../types';
 
 interface IncomeManagerModalProps {
     isOpen: boolean;
     onClose: () => void;
+    onSuccess?: () => void;
+    onFullyClosed?: () => void;
 }
 
-export function IncomeManagerModal({ isOpen, onClose }: IncomeManagerModalProps) {
+export function IncomeManagerModal({ isOpen, onClose, onSuccess, onFullyClosed }: IncomeManagerModalProps) {
     const { colors, isDark } = useTheme();
-    const { incomes, addIncome, updateIncome, deleteIncome } = useAppStore();
+    const { incomes, addIncome, updateIncome, deleteIncome, guideStep, setGuideStep } = useAppStore();
     const [isAdding, setIsAdding] = React.useState(false);
     const [editingId, setEditingId] = React.useState<string | null>(null);
 
@@ -62,6 +65,11 @@ export function IncomeManagerModal({ isOpen, onClose }: IncomeManagerModalProps)
             updateIncome(incomeData);
         } else {
             addIncome(incomeData);
+            // Complete the guide if it was at the last step
+            if (guideStep === 'add_income') {
+                setGuideStep('scroll_to_commitments');
+                onSuccess?.();
+            }
         }
         resetForm();
     };
@@ -80,7 +88,12 @@ export function IncomeManagerModal({ isOpen, onClose }: IncomeManagerModalProps)
     const totalIncome = React.useMemo(() => getTotalIncome(incomes), [incomes]);
 
     return (
-        <Modal isOpen={isOpen} onClose={() => { resetForm(); onClose(); }} title="Income Manager">
+        <Modal 
+            isOpen={isOpen} 
+            onClose={() => { resetForm(); onClose(); }} 
+            title="Income Manager"
+            onFullyClosed={onFullyClosed}
+        >
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20 }}>
 
                 {/* Total Summary */}
@@ -134,11 +147,22 @@ export function IncomeManagerModal({ isOpen, onClose }: IncomeManagerModalProps)
                 ) : (
                     <TouchableOpacity
                         onPress={() => setIsAdding(true)}
-                        style={{ borderColor: colors.border }}
+                        style={{
+                            borderColor: colors.border,
+                            zIndex: guideStep === 'add_income' ? 100 : 1,
+                            elevation: guideStep === 'add_income' ? 10 : 0
+                        }}
                         className="flex-row items-center justify-center p-4 rounded-2xl border border-dashed mb-6"
                     >
                         <Plus size={20} color={colors.textPrimary} className="mr-2" />
                         <Text style={{ color: colors.textPrimary }} className="font-medium">Agregar Fuente de Ingresos</Text>
+
+                        <GuidePulse
+                            visible={guideStep === 'add_income'}
+                            message="Pulsa aquí para agregar"
+                            position={{ top: 5, right: 170 }}
+                            messageOffset={{ x: 0, y: -10 }}
+                        />
                     </TouchableOpacity>
                 )}
 

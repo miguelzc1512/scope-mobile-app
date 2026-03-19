@@ -18,7 +18,7 @@ export function LiquidGlass({
     ...props
 }: LiquidGlassProps) {
     return (
-        <View style={[styles.container, { borderRadius }, style]} {...props}>
+        <View style={[{ overflow: 'hidden' }, styles.container, { borderRadius }, style]} {...props}>
             <BlurView
                 intensity={intensity}
                 tint={tint === 'default' ? 'light' : tint}
@@ -59,6 +59,6 @@ export function LiquidGlass({
 
 const styles = StyleSheet.create({
     container: {
-        overflow: 'hidden',
+        // We keep this as a default but allow overriding via props
     }
 });

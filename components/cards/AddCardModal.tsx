@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Modal } from '../ui/Modal';
 import { HolographicCard, COLOR_DEFINITIONS } from './HolographicCard';
 import { useTheme } from '../../context/ThemeContext';
+import { useAppStore } from '../../store/appStore';
 import type { CreditCard } from '../../types';
 
 const COLORS = [
@@ -36,6 +37,7 @@ interface AddCardModalProps {
 
 export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCardModalProps) {
     const { colors, isDark } = useTheme();
+    const { guideStep, setGuideStep } = useAppStore();
     const [alias, setAlias] = useState('');
     const [last4, setLast4] = useState('');
     const [color, setColor] = useState('bg-zinc-900');
@@ -121,6 +123,10 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
 
         setErrors({});
         setLoading(true);
+        if (guideStep === 'add_card') {
+            setGuideStep('nav_calendar');
+        }
+
         onSubmit({
             ...initialData,
             alias: alias.trim(),
@@ -133,6 +139,7 @@ export function AddCardModal({ isOpen, onClose, onSubmit, initialData }: AddCard
             cutoffDay: cutoffDay ? parseInt(cutoffDay) : undefined,
             paymentDueDay: paymentDueDay ? parseInt(paymentDueDay) : undefined,
         });
+
         handleClose();
     };
 

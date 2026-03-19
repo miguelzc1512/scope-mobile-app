@@ -1,0 +1,167 @@
+0 verbose cli /opt/homebrew/Cellar/node@20/20.19.4/bin/node /opt/homebrew/bin/npm
+1 info using npm@10.8.2
+2 info using node@v20.19.4
+3 silly config load:file:/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/npmrc
+4 silly config load:file:/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npmrc
+5 silly config load:file:/Users/miguelz/.npmrc
+6 silly config load:file:/opt/homebrew/etc/npmrc
+7 verbose title npm install @gorhom/bottom-sheet@^5.0.0
+8 verbose argv "install" "@gorhom/bottom-sheet@^5.0.0" "--cache" "./.npm-cache" "--prefer-offline"
+9 verbose logfile logs-max:10 dir:/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-cache/_logs/2026-03-18T05_35_44_095Z-
+10 verbose logfile /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-cache/_logs/2026-03-18T05_35_44_095Z-debug-0.log
+11 silly packumentCache heap:4345298944 maxSize:1086324736 maxEntrySize:543162368
+12 silly logfile done cleaning log files
+13 verbose shrinkwrap failed to load /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile EPERM: operation not permitted, open '/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/.package-lock.json'
+14 silly idealTree buildDeps
+15 silly fetch manifest @gorhom/bottom-sheet@^5.0.0
+16 silly packumentCache full:https://registry.npmjs.org/@gorhom%2fbottom-sheet cache-miss
+17 http fetch GET 200 https://registry.npmjs.org/@gorhom%2fbottom-sheet 958ms (cache miss)
+18 silly packumentCache full:https://registry.npmjs.org/@gorhom%2fbottom-sheet set size:undefined disposed:false
+19 silly fetch manifest @types/react@~19.1.10
+20 silly packumentCache full:https://registry.npmjs.org/@types%2freact cache-miss
+21 http fetch GET 200 https://registry.npmjs.org/@types%2freact 8ms (cache stale)
+22 silly packumentCache full:https://registry.npmjs.org/@types%2freact set size:2588986 disposed:false
+23 silly fetch manifest @types/react-native@~0.73.0
+24 silly packumentCache full:https://registry.npmjs.org/@types%2freact-native cache-miss
+25 http fetch GET 200 https://registry.npmjs.org/@types%2freact-native 7ms (cache stale)
+26 silly packumentCache full:https://registry.npmjs.org/@types%2freact-native set size:2823537 disposed:false
+27 silly fetch manifest react@19.1.0
+28 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+29 http fetch GET 200 https://registry.npmjs.org/react 12ms (cache stale)
+30 silly packumentCache full:https://registry.npmjs.org/react set size:6535664 disposed:false
+31 silly fetch manifest react-native@0.81.5
+32 silly packumentCache full:https://registry.npmjs.org/react-native cache-miss
+33 http fetch GET 200 https://registry.npmjs.org/react-native 23ms (cache stale)
+34 silly packumentCache full:https://registry.npmjs.org/react-native set size:14957311 disposed:false
+35 silly fetch manifest react-native-gesture-handler@~2.28.0
+36 silly packumentCache full:https://registry.npmjs.org/react-native-gesture-handler cache-miss
+37 http fetch GET 200 https://registry.npmjs.org/react-native-gesture-handler 5ms (cache stale)
+38 silly packumentCache full:https://registry.npmjs.org/react-native-gesture-handler set size:793337 disposed:false
+39 silly fetch manifest react-native-reanimated@~4.1.1
+40 silly packumentCache full:https://registry.npmjs.org/react-native-reanimated cache-miss
+41 http fetch GET 200 https://registry.npmjs.org/react-native-reanimated 17ms (cache stale)
+42 silly packumentCache full:https://registry.npmjs.org/react-native-reanimated set size:10520161 disposed:false
+43 silly fetch manifest @babel/core@^7.20.0
+44 silly packumentCache full:https://registry.npmjs.org/@babel%2fcore cache-miss
+45 http fetch GET 200 https://registry.npmjs.org/@babel%2fcore 6ms (cache stale)
+46 silly packumentCache full:https://registry.npmjs.org/@babel%2fcore set size:756140 disposed:false
+47 silly fetch manifest react-native-worklets@^0.5.1
+48 silly packumentCache full:https://registry.npmjs.org/react-native-worklets cache-miss
+49 http fetch GET 200 https://registry.npmjs.org/react-native-worklets 6ms (cache stale)
+50 silly packumentCache full:https://registry.npmjs.org/react-native-worklets set size:2341441 disposed:false
+51 silly placeDep ROOT @gorhom/bottom-sheet@5.2.8 OK for: scope-mobile@1.0.0 want: ^5.0.0
+52 silly fetch manifest @gorhom/portal@1.0.14
+53 silly packumentCache full:https://registry.npmjs.org/@gorhom%2fportal cache-miss
+54 http fetch GET 200 https://registry.npmjs.org/@gorhom%2fportal 281ms (cache miss)
+55 silly packumentCache full:https://registry.npmjs.org/@gorhom%2fportal set size:undefined disposed:false
+56 silly fetch manifest react@*
+57 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+58 http fetch GET 200 https://registry.npmjs.org/react 15ms (cache stale)
+59 silly packumentCache full:https://registry.npmjs.org/react set size:6535664 disposed:false
+60 silly fetch manifest react-native@*
+61 silly packumentCache full:https://registry.npmjs.org/react-native cache-miss
+62 http fetch GET 200 https://registry.npmjs.org/react-native 21ms (cache stale)
+63 silly packumentCache full:https://registry.npmjs.org/react-native set size:14957311 disposed:false
+64 silly fetch manifest @types/react@*
+65 silly packumentCache full:https://registry.npmjs.org/@types%2freact cache-miss
+66 http fetch GET 200 https://registry.npmjs.org/@types%2freact 6ms (cache stale)
+67 silly packumentCache full:https://registry.npmjs.org/@types%2freact set size:2588986 disposed:false
+68 silly placeDep ROOT @gorhom/portal@1.0.14 OK for: @gorhom/bottom-sheet@5.2.8 want: 1.0.14
+69 silly fetch manifest react-dom@^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+70 silly packumentCache full:https://registry.npmjs.org/react-dom cache-miss
+71 http fetch GET 200 https://registry.npmjs.org/react-dom 14ms (cache stale)
+72 silly packumentCache full:https://registry.npmjs.org/react-dom set size:8671691 disposed:false
+73 silly fetch manifest react@^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+74 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+75 http fetch GET 200 https://registry.npmjs.org/react 12ms (cache stale)
+76 silly packumentCache full:https://registry.npmjs.org/react set size:6535664 disposed:false
+77 silly placeDep ROOT react-dom@19.2.4 CONFLICT for: @radix-ui/react-collection@1.1.7 want: ^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc
+78 warn ERESOLVE overriding peer dependency {
+78 warn ERESOLVE   code: 'ERESOLVE',
+78 warn ERESOLVE   edge: {
+78 warn ERESOLVE     type: 'peer',
+78 warn ERESOLVE     name: 'react',
+78 warn ERESOLVE     spec: '^19.2.4',
+78 warn ERESOLVE     error: 'INVALID',
+78 warn ERESOLVE     from: {
+78 warn ERESOLVE       name: 'react-dom',
+78 warn ERESOLVE       version: '19.2.4',
+78 warn ERESOLVE       location: 'node_modules/react-dom',
+78 warn ERESOLVE       isWorkspace: false,
+78 warn ERESOLVE       dependents: [Array]
+78 warn ERESOLVE     }
+78 warn ERESOLVE   },
+78 warn ERESOLVE   dep: {
+78 warn ERESOLVE     name: 'react',
+78 warn ERESOLVE     version: '19.2.4',
+78 warn ERESOLVE     whileInstalling: {
+78 warn ERESOLVE       name: '@radix-ui/react-collection',
+78 warn ERESOLVE       version: '1.1.7',
+78 warn ERESOLVE       path: '/Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/node_modules/@radix-ui/react-collection'
+78 warn ERESOLVE     },
+78 warn ERESOLVE     location: 'node_modules/react',
+78 warn ERESOLVE     isWorkspace: false,
+78 warn ERESOLVE     dependents: [ [Object] ]
+78 warn ERESOLVE   },
+78 warn ERESOLVE   force: false,
+78 warn ERESOLVE   isMine: false,
+78 warn ERESOLVE   strictPeerDeps: false,
+78 warn ERESOLVE   current: {
+78 warn ERESOLVE     name: 'react',
+78 warn ERESOLVE     version: '19.1.0',
+78 warn ERESOLVE     location: 'node_modules/react',
+78 warn ERESOLVE     isWorkspace: false,
+78 warn ERESOLVE     dependents: [ [Object] ]
+78 warn ERESOLVE   },
+78 warn ERESOLVE   peerConflict: {
+78 warn ERESOLVE     name: 'react',
+78 warn ERESOLVE     version: '19.1.0',
+78 warn ERESOLVE     location: 'node_modules/react',
+78 warn ERESOLVE     isWorkspace: false,
+78 warn ERESOLVE     dependents: [ [Object] ]
+78 warn ERESOLVE   }
+78 warn ERESOLVE }
+79 silly fetch manifest react@^19.2.4
+80 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+81 silly fetch manifest scheduler@^0.27.0
+82 silly packumentCache full:https://registry.npmjs.org/scheduler cache-miss
+83 http fetch GET 200 https://registry.npmjs.org/react 11ms (cache stale)
+84 silly packumentCache full:https://registry.npmjs.org/react set size:6535664 disposed:false
+85 http fetch GET 200 https://registry.npmjs.org/scheduler 44ms (cache stale)
+86 silly packumentCache full:https://registry.npmjs.org/scheduler set size:5424473 disposed:false
+87 silly placeDep node_modules/react-dom scheduler@0.27.0 OK for: react-dom@19.2.4 want: ^0.27.0
+88 silly fetch manifest react@^16.11.0
+89 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+90 http fetch GET 200 https://registry.npmjs.org/react 11ms (cache stale)
+91 silly packumentCache full:https://registry.npmjs.org/react set size:6535664 disposed:false
+92 silly fetch manifest react-native@^0.62.0
+93 silly packumentCache full:https://registry.npmjs.org/react-native cache-miss
+94 http fetch GET 200 https://registry.npmjs.org/react-native 21ms (cache stale)
+95 silly packumentCache full:https://registry.npmjs.org/react-native set size:14957311 disposed:false
+96 silly fetch manifest react@16.11.0
+97 silly packumentCache full:https://registry.npmjs.org/react cache-miss
+98 http fetch GET 200 https://registry.npmjs.org/react 11ms (cache stale)
+99 silly packumentCache full:https://registry.npmjs.org/react set size:6535664 disposed:false
+100 verbose stack TypeError: Cannot read properties of null (reading 'children')
+100 verbose stack     at CanPlaceDep.checkCanPlaceCurrent (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/can-place-dep.js:253:35)
+100 verbose stack     at CanPlaceDep.checkCanPlace (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/can-place-dep.js:157:27)
+100 verbose stack     at new CanPlaceDep (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/can-place-dep.js:114:26)
+100 verbose stack     at new PlaceDep (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/place-dep.js:87:19)
+100 verbose stack     at #buildDepStep (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/build-ideal-tree.js:917:18)
+100 verbose stack     at async Arborist.buildIdealTree (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/build-ideal-tree.js:181:7)
+100 verbose stack     at async Promise.all (index 1)
+100 verbose stack     at async Arborist.reify (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/node_modules/@npmcli/arborist/lib/arborist/reify.js:131:5)
+100 verbose stack     at async Install.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/commands/install.js:150:5)
+100 verbose stack     at async Npm.exec (/opt/homebrew/Cellar/node@20/20.19.4/lib/node_modules/npm/lib/npm.js:207:9)
+101 error Cannot read properties of null (reading 'children')
+102 silly unfinished npm timer reify 1773812144267
+103 silly unfinished npm timer reify:loadTrees 1773812144268
+104 silly unfinished npm timer idealTree:buildDeps 1773812144514
+105 silly unfinished npm timer idealTree:node_modules/react-native-dynamic 1773812146462
+106 verbose cwd /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile
+107 verbose os Darwin 25.3.0
+108 verbose node v20.19.4
+109 verbose npm  v10.8.2
+110 verbose exit 1
+111 verbose code 1
+112 error A complete log of this run can be found in: /Users/miguelz/Desktop/paginas-web/Scope/scope-mobile/.npm-cache/_logs/2026-03-18T05_35_44_095Z-debug-0.log

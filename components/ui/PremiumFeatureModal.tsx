@@ -63,7 +63,7 @@ export function PremiumFeatureModal({ isOpen, onClose, featureName, limitValue, 
                 <View style={s.benefitsContainer}>
                     <View style={s.benefitRow}>
                         <Zap size={16} color="#FBBF24" />
-                        <Text style={[s.benefitText, { color: colors.textPrimary }]}>Analítica avanzada e IA</Text>
+                        <Text style={[s.benefitText, { color: colors.textPrimary }]}>Analítica avanzada</Text>
                     </View>
                     <View style={s.benefitRow}>
                         <Zap size={16} color="#FBBF24" />

@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiquidGlass } from '../../components/ui/LiquidGlass';
 import { HolographicCard } from '../../components/cards/HolographicCard';
 import { AddCardModal } from '../../components/cards/AddCardModal';
+import { GuidePulse } from '../../components/ui/GuidePulse';
 import { CardDetailModal } from '../../components/cards/CardDetailModal';
 import { AddCommitmentModal } from '../../components/commitments/AddCommitmentModal';
 import { AddSubscriptionModal } from '../../components/commitments/AddSubscriptionModal';
@@ -18,7 +19,7 @@ import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 import { NotificationService } from '../../services/notifications/NotificationService';
 
 export default function CardsScreen() {
-    const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment, currentPlan } = useAppStore();
+    const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment, currentPlan, guideStep, setGuideStep } = useAppStore();
     const { colors, isDark } = useTheme();
 
     const [showAddModal, setShowAddModal] = useState(false);
@@ -54,7 +55,7 @@ export default function CardsScreen() {
 
         // Programar notificaciones para la tarjeta
         NotificationService.scheduleCardNotifications(cardToNotify);
-        
+
         setEditingCard(null);
     };
 
@@ -139,6 +140,7 @@ export default function CardsScreen() {
                     tint={isDark ? "systemThinMaterialDark" : "light"}
                     borderRadius={32}
                     className="flex-row items-center gap-6 rounded-full px-6 h-[64px]"
+                    style={{ overflow: guideStep === 'add_card' ? 'visible' : 'hidden' }}
                 >
                     <TouchableOpacity
                         className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
@@ -146,16 +148,26 @@ export default function CardsScreen() {
                     >
                         {isGhostMode ? <EyeOff color={colors.textPrimary} size={20} /> : <Eye color={colors.textPrimary} size={20} />}
                     </TouchableOpacity>
-                    <TouchableOpacity
-                        className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
-                        onPress={triggerAddCard}
-                    >
-                        {cards.length >= PLAN_LIMITS[currentPlan].maxTarjetas ? (
-                            <Lock color={colors.textPrimary} size={18} />
-                        ) : (
-                            <Plus color={colors.textPrimary} size={20} />
-                        )}
-                    </TouchableOpacity>
+                    <View style={{ position: 'relative', zIndex: 100 }}>
+                        <TouchableOpacity
+                            className="w-10 h-10 rounded-full bg-surface-hover items-center justify-center"
+                            onPress={() => {
+                                triggerAddCard();
+                            }}
+                        >
+                            {cards.length >= PLAN_LIMITS[currentPlan].maxTarjetas ? (
+                                <Lock color={colors.textPrimary} size={18} />
+                            ) : (
+                                <Plus color={colors.textPrimary} size={20} />
+                            )}
+                        </TouchableOpacity>
+                        <GuidePulse
+                            visible={guideStep === 'add_card'}
+                            message="Agrega tu primera tarjeta aquí"
+                            position={{ top: -2, left: -2 }}
+                            messageOffset={{ x: -40, y: 10 }}
+                        />
+                    </View>
                 </LiquidGlass>
             </View>
 

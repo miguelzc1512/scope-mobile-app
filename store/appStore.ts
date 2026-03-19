@@ -82,6 +82,10 @@ interface AppState {
   purgeUserData: (userId?: string) => Promise<void>;
   notificationPreferences: NotificationPreferences;
   updateNotificationPreferences: (prefs: Partial<NotificationPreferences>) => Promise<void>;
+  guideStep: 'settings' | 'income_manager' | 'add_income' | 'scroll_to_commitments' | 'add_commitment' | 'nav_cards' | 'add_card' | 'nav_calendar' | 'nav_planner' | 'nav_hub' | 'commitment_form' | 'commitment_save' | null;
+  setGuideStep: (step: 'settings' | 'income_manager' | 'add_income' | 'scroll_to_commitments' | 'add_commitment' | 'nav_cards' | 'add_card' | 'nav_calendar' | 'nav_planner' | 'nav_hub' | 'commitment_form' | 'commitment_save' | null) => void;
+  hasHydrated: boolean;
+  setHasHydrated: (hydrated: boolean) => void;
 }
 
 // Initial data is now empty to avoid mocks
@@ -112,6 +116,10 @@ export const useAppStore = create<AppState>()(
         planner: true,
         monthlySummary: true,
       },
+      guideStep: null,
+      setGuideStep: (step) => set({ guideStep: step }),
+      hasHydrated: false,
+      setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
       updateNotificationPreferences: async (prefs) => {
         const newPrefs = { ...get().notificationPreferences, ...prefs };
         set({ notificationPreferences: newPrefs });
@@ -328,6 +336,7 @@ export const useAppStore = create<AppState>()(
           lastName: '',
           email: '', // Add email to reset
           currentPlan: 'Gratis',
+          guideStep: null,
           incomes: [],
           cards: [],
           commitments: [],
@@ -462,17 +471,27 @@ export const useAppStore = create<AppState>()(
       persistCard: async (card: CreditCard) => {
         const user = get().user;
         if (!user?.uid || !card.id) return;
-        const data = { ...card, userId: user.uid };
+        const data: any = { ...card, userId: user.uid };
+        
+        // Remove undefined keys
+        Object.keys(data).forEach(key => data[key] === undefined && delete data[key]);
+        
         await setDoc(doc(db, 'creditCards', card.id), data);
       },
       persistCommitment: async (commitment: Commitment) => {
         const user = get().user;
         if (!user?.uid || !commitment.id) return;
-        const data = {
+        
+        // Ensure no undefined values reach Firestore
+        const data: any = {
           ...commitment,
           userId: user.uid,
           startDate: commitment.startDate instanceof Date ? commitment.startDate : new Date(commitment.startDate)
         };
+
+        // Remove undefined keys
+        Object.keys(data).forEach(key => data[key] === undefined && delete data[key]);
+
         await setDoc(doc(db, 'commitments', commitment.id), data);
       },
       persistGroup: async (group: Group) => {
@@ -482,11 +501,17 @@ export const useAppStore = create<AppState>()(
         // Split group metadata from expenses for modularity
         const { expenses, ...groupData } = group as any;
 
-        // 1. Persist Group Metadata ONLY. Expenses are now handled natively via Batch Writes in the components.
-        await setDoc(doc(db, 'groups', group.id), {
+        // Ensure no undefined values reach Firestore
+        const data = {
           ...groupData,
           updatedAt: new Date().toISOString()
-        }, { merge: true });
+        };
+        
+        // Remove undefined keys
+        Object.keys(data).forEach(key => data[key] === undefined && delete data[key]);
+
+        // 1. Persist Group Metadata ONLY
+        await setDoc(doc(db, 'groups', group.id), data, { merge: true });
       },
       deleteFromFirestore: async (collectionName: string, id: string) => {
         const user = get().user;
@@ -557,6 +582,9 @@ export const useAppStore = create<AppState>()(
     {
       name: 'scope-storage',
       storage: createJSONStorage(() => AsyncStorage),
+      onRehydrateStorage: () => (state) => {
+        state?.setHasHydrated(true);
+      },
     }
   )
 );

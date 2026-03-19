@@ -4,6 +4,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { Modal } from '../ui/Modal';
 import { CreditCard as CardIcon, Calendar as CalendarIcon, Info, CalendarDays } from 'lucide-react-native';
 import { Calendar } from 'react-native-calendars';
+import { useAppStore } from '../../store/appStore';
 import type { Commitment, CreditCard } from '../../types';
 
 interface AddCommitmentModalProps {
@@ -22,6 +23,7 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
     const [selectedCardId, setSelectedCardId] = useState('');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const { guideStep, setGuideStep } = useAppStore();
 
     const initialDateStr = new Date().toISOString().split('T')[0];
     const [expenseDate, setExpenseDate] = useState(initialDateStr);
@@ -70,10 +72,14 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
                 totalMonths,
                 startDate: new Date(expenseDate + 'T12:00:00Z'),
                 active: true,
-                cardId: selectedCardId || undefined
             };
 
+            if (selectedCardId) {
+                commitmentData.cardId = selectedCardId;
+            }
+
             onSubmit(commitmentData);
+            setGuideStep('nav_cards');
             handleClose();
         } catch (err: any) {
             setError(err.message);
@@ -111,13 +117,15 @@ export function AddCommitmentModal({ isOpen, onClose, onSubmit, cards = [], init
 
             {/* Name */}
             <Text style={[s.label, { color: colors.textSecondary }]}>¿Qué compraste?</Text>
-            <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="Ej. iPhone 16, MacBook, Vuelo..."
-                placeholderTextColor={isDark ? "#666" : "#A1A1AA"}
-                style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
-            />
+            <View>
+                <TextInput
+                    value={name}
+                    onChangeText={setName}
+                    placeholder="Ej. iPhone 16, MacBook, Vuelo..."
+                    placeholderTextColor={isDark ? "#666" : "#A1A1AA"}
+                    style={[s.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.textPrimary }]}
+                />
+            </View>
 
             <View style={{ flexDirection: 'row', gap: 12 }}>
                 <View style={{ flex: 1 }}>
