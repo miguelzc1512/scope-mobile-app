@@ -42,6 +42,7 @@ import AuthScreen from './auth';
 import OnboardingScreen from './onboarding';
 import { SubscriptionPlanModal } from '../components/settings/SubscriptionPlanModal';
 import { NotificationService } from '../services/notifications/NotificationService';
+import { SubscriptionService } from '../services/purchases/SubscriptionService';
 
 /** Inner layout that consumes the theme context and auth state */
 function ThemedLayout() {
@@ -95,8 +96,22 @@ export default function RootLayout() {
     const setUser = useAppStore(state => state.setUser);
     const syncData = useAppStore(state => state.syncData);
 
+    const isSubscribedToRevenueCat = React.useRef(false);
+
     useEffect(() => {
         let syncUnsubscribe: (() => void) | null = null;
+        
+        // Initialize RevenueCat
+        SubscriptionService.initialize();
+
+        // Add real-time RevenueCat listener (only once)
+        if (!isSubscribedToRevenueCat.current) {
+            SubscriptionService.addCustomerInfoUpdateListener((customerInfo) => {
+                console.log('✅ RevenueCat CustomerInfo updated in real-time');
+                useAppStore.getState().refreshSubscription(customerInfo);
+            });
+            isSubscribedToRevenueCat.current = true;
+        }
 
         const unsubscribe = onAuthStateChanged(auth, async (user) => {
             setUser(user);
@@ -104,6 +119,9 @@ export default function RootLayout() {
                 syncUnsubscribe = await syncData(user.uid);
                 // Register for push notifications
                 NotificationService.registerForPushNotificationsAsync(user.uid);
+                // Sync RevenueCat user and refresh status
+                await SubscriptionService.identify(user.uid);
+                useAppStore.getState().refreshSubscription();
             } else {
                 if (syncUnsubscribe) syncUnsubscribe();
                 syncUnsubscribe = null;

@@ -5,6 +5,9 @@ import { Check, Crown, Zap, ShieldCheck, Trophy } from 'lucide-react-native';
 import { useAppStore } from '../../store/appStore';
 import { useTheme } from '../../context/ThemeContext';
 import { cn } from '../../utils/cn';
+import { SubscriptionService } from '../../services/purchases/SubscriptionService';
+import { PurchasesPackage } from 'react-native-purchases';
+import { Alert, ActivityIndicator } from 'react-native';
 
 interface SubscriptionPlanModalProps {
     isOpen: boolean;
@@ -16,7 +19,8 @@ const PLANS = [
     {
         id: 'Pro',
         name: 'Pro',
-        price: '4.99',
+        monthlyPrice: '4.99',
+        yearlyPrice: '49.99',
         icon: <Zap size={20} color="#FACC15" />,
         color: 'text-yellow-400',
         features: [
@@ -34,7 +38,8 @@ const PLANS = [
     {
         id: 'Elite',
         name: 'Elite',
-        price: '11.99',
+        monthlyPrice: '11.99',
+        yearlyPrice: '119.99',
         icon: <Crown size={20} color="#A855F7" />,
         color: 'text-purple-400',
         features: [
@@ -52,12 +57,104 @@ const PLANS = [
 
 export function SubscriptionPlanModal({ isOpen, onClose, onFullyClosed }: SubscriptionPlanModalProps) {
     const { colors, isDark } = useTheme();
-    const { currentPlan, setCurrentPlan } = useAppStore();
+    const { currentPlan, refreshSubscription } = useAppStore();
     const [selectedTab, setSelectedTab] = React.useState<'Pro' | 'Elite'>(
         currentPlan === 'Elite' ? 'Elite' : 'Pro'
     );
+    const [billingCycle, setBillingCycle] = React.useState<'monthly' | 'yearly'>('monthly');
+    const [packages, setPackages] = React.useState<PurchasesPackage[]>([]);
+    const [isLoading, setIsLoading] = React.useState(false);
+    const [isPurchasing, setIsPurchasing] = React.useState(false);
+
+    React.useEffect(() => {
+        const fetchOfferings = async () => {
+            setIsLoading(true);
+            const offering = await SubscriptionService.getOfferings();
+            console.log('DEBUG: Current Offering:', offering);
+            if (offering) {
+                console.log('DEBUG: Available Packages:', offering.availablePackages.map(p => p.identifier));
+                setPackages(offering.availablePackages);
+            } else {
+                console.warn('DEBUG: No offerings found. Check your RevenueCat dashboard Offering configuration.');
+            }
+            setIsLoading(false);
+        };
+
+        if (isOpen) {
+            fetchOfferings();
+        }
+    }, [isOpen]);
 
     const activePlanData = PLANS.find(p => p.id === selectedTab) || PLANS[0];
+
+    const handlePurchase = async () => {
+        console.log('DEBUG: Attempting to find package for tab:', selectedTab, 'cycle:', billingCycle);
+        console.log('DEBUG: Available packages to search:', packages.map(p => ({ pkg: p.identifier, prod: p.product.identifier })));
+        
+        // Match by PRODUCT identifier and billing cycle
+        // E.g. scope_pro_monthly or scope_pro_annual
+        const pkg = packages.find(p => {
+            const prodId = p.product.identifier.toLowerCase();
+            return prodId.includes(selectedTab.toLowerCase()) && prodId.includes(billingCycle === 'monthly' ? 'monthly' : 'annual');
+        });
+
+        if (!pkg) {
+            console.error('DEBUG: Package not found for search:', selectedTab, billingCycle);
+            Alert.alert('Error', `El plan ${selectedTab} (${billingCycle === 'monthly' ? 'Mensual' : 'Anual'}) no está disponible.`);
+            return;
+        }
+
+        try {
+            setIsPurchasing(true);
+            const customerInfo = await SubscriptionService.purchasePackage(pkg);
+            if (customerInfo) {
+                await refreshSubscription(customerInfo);
+                Alert.alert('¡Éxito!', 'Tu suscripción ha sido activada correctamente.');
+                onClose();
+            }
+        } catch (error: any) {
+            if (error.userCancelled) return;
+            Alert.alert('Error de Compra', 'No se pudo completar la transacción.');
+        } finally {
+            setIsPurchasing(false);
+        }
+    };
+
+    const handleRestore = async () => {
+        try {
+            setIsPurchasing(true);
+            console.log('DEBUG: Starting restorePurchases flow');
+            const customerInfo = await SubscriptionService.restorePurchases();
+            
+            if (customerInfo) {
+                // Pass customerInfo to refreshSubscription to sync with store and Firestore
+                await refreshSubscription(customerInfo);
+                
+                const activeEntitlements = customerInfo.entitlements.active;
+                const hasActiveEntitlements = Object.keys(activeEntitlements).length > 0;
+
+                if (hasActiveEntitlements) {
+                    Alert.alert(
+                        '¡Suscripción Restaurada!', 
+                        'Tus compras han sido vinculadas a esta cuenta y tus beneficios han sido reactivados correctamente.'
+                    );
+                    onClose();
+                } else {
+                    Alert.alert(
+                        'Sin suscripciones activas', 
+                        'No se encontraron compras vigentes en este dispositivo para restaurar.'
+                    );
+                }
+            } else {
+                Alert.alert('Error', 'No pudimos obtener información de tus compras.');
+            }
+        } catch (error: any) {
+            console.error('DEBUG: Restore error:', error);
+            Alert.alert('Error al restaurar', 'Hubo un problema al intentar recuperar tus compras. Por favor, inténtalo de nuevo.');
+        } finally {
+            setIsPurchasing(false);
+        }
+    };
 
     return (
         <Modal isOpen={isOpen} onClose={onClose} onFullyClosed={onFullyClosed} title="">
@@ -69,9 +166,41 @@ export function SubscriptionPlanModal({ isOpen, onClose, onFullyClosed }: Subscr
 
                 {/* Title & Subtitle */}
                 <Text style={{ color: colors.textPrimary }} className="text-3xl font-black mb-2 text-center">Obtén Scope Premium</Text>
-                <Text style={{ color: colors.textSecondary }} className="text-base text-center mb-8 px-4">
+                <Text style={{ color: colors.textSecondary }} className="text-base text-center mb-6 px-4">
                     Sigue planeando con acceso ampliado
                 </Text>
+
+                {/* Billing Cycle Toggle */}
+                <View style={{ backgroundColor: isDark ? '#27272a' : '#f4f4f5' }} className="flex-row p-1 rounded-full mb-6 w-56 self-center border border-zinc-200 dark:border-zinc-800">
+                    <TouchableOpacity
+                        onPress={() => setBillingCycle('monthly')}
+                        className={cn(
+                            "flex-1 py-1.5 rounded-full items-center justify-center",
+                            billingCycle === 'monthly' ? (isDark ? "bg-white" : "bg-black") : ""
+                        )}
+                    >
+                        <Text className={cn(
+                            "font-bold text-[10px]",
+                            billingCycle === 'monthly' ? (isDark ? "text-black" : "text-white") : (isDark ? "text-zinc-500" : "text-zinc-400")
+                        )}>
+                            MENSUAL
+                        </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={() => setBillingCycle('yearly')}
+                        className={cn(
+                            "flex-1 py-1.5 rounded-full items-center justify-center",
+                            billingCycle === 'yearly' ? (isDark ? "bg-white" : "bg-black") : ""
+                        )}
+                    >
+                        <Text className={cn(
+                            "font-bold text-[10px]",
+                            billingCycle === 'yearly' ? (isDark ? "text-black" : "text-white") : (isDark ? "text-zinc-500" : "text-zinc-400")
+                        )}>
+                            ANUAL
+                        </Text>
+                    </TouchableOpacity>
+                </View>
 
                 {/* Tab Selector */}
                 <View style={{ backgroundColor: colors.surfaceHover }} className="flex-row p-1.5 rounded-full mb-8 w-full">
@@ -134,19 +263,30 @@ export function SubscriptionPlanModal({ isOpen, onClose, onFullyClosed }: Subscr
 
                 {/* CTA Button */}
                 <TouchableOpacity
-                    onPress={() => {
-                        setCurrentPlan(selectedTab as any);
-                        onClose();
-                    }}
-                    style={{ backgroundColor: isDark ? '#FFFFFF' : '#000000' }}
+                    onPress={handlePurchase}
+                    disabled={isPurchasing || currentPlan === selectedTab}
+                    style={{ backgroundColor: isDark ? '#FFFFFF' : '#000000', opacity: (isPurchasing || currentPlan === selectedTab) ? 0.7 : 1 }}
                     className="w-full h-16 rounded-full items-center justify-center mb-4 shadow-lg shadow-black/10"
                 >
                     <View className="flex-row items-center gap-3">
-                        <Trophy size={20} color={isDark ? '#000000' : '#FFFFFF'} />
-                        <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black text-lg">
-                            {currentPlan === selectedTab ? 'Plan Actual' : `Mejorar el plan por $${activePlanData.price}`}
-                        </Text>
+                        {isPurchasing ? (
+                            <ActivityIndicator color={isDark ? '#000000' : '#FFFFFF'} />
+                        ) : (
+                            <>
+                                <Trophy size={20} color={isDark ? '#000000' : '#FFFFFF'} />
+                                <Text style={{ color: isDark ? '#000000' : '#FFFFFF' }} className="font-black text-lg">
+                                    {currentPlan === selectedTab ? 'Plan Actual' : `Mejorar el plan por $${billingCycle === 'monthly' ? activePlanData.monthlyPrice : activePlanData.yearlyPrice}`}
+                                </Text>
+                            </>
+                        )}
                     </View>
+                </TouchableOpacity>
+
+                {/* Restore Link */}
+                <TouchableOpacity onPress={handleRestore} disabled={isPurchasing} className="py-2">
+                    <Text style={{ color: colors.textMuted }} className="text-xs font-bold uppercase tracking-widest">
+                        Restaurar Compras
+                    </Text>
                 </TouchableOpacity>
 
                 <Text style={{ color: colors.textMuted }} className="text-[11px] text-center px-8 leading-4">

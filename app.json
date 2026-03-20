@@ -1,20 +1,25 @@
 {
   "expo": {
-    "name": "scope-mobile",
-    "slug": "scope-mobile",
-    "scheme": "scope-mobile",
+    "name": "Scope",
+    "slug": "Scope",
+    "scheme": "Scope",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#000000"
-    },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.scopefinance.app"
+      "bundleIdentifier": "com.scopefinance.app",
+      "googleServicesFile": "./GoogleService-Info.plist",
+      "infoPlist": {
+        "CFBundleURLTypes": [
+          {
+            "CFBundleURLSchemes": [
+              "com.googleusercontent.apps.347300718158-3i3c01qimdaash2qjkicioa3jtpd5r9l"
+            ]
+          }
+        ]
+      }
     },
     "android": {
       "package": "com.scopefinance.app",
@@ -33,7 +38,8 @@
       "expo-router",
       "expo-font",
       "expo-web-browser",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "expo-apple-authentication"
     ],
     "extra": {
       "router": {},

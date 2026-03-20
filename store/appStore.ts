@@ -34,6 +34,8 @@ interface AppState {
   updateIncome: (income: Income) => void;
   deleteIncome: (id: string) => void;
   currentPlan: 'Gratis' | 'Pro' | 'Elite';
+  billingCycle: 'monthly' | 'yearly' | null;
+  expirationDate: string | null;
   setCurrentPlan: (plan: 'Gratis' | 'Pro' | 'Elite') => void;
   isSubscriptionModalOpen: boolean;
   setSubscriptionModalOpen: (open: boolean) => void;
@@ -86,6 +88,10 @@ interface AppState {
   setGuideStep: (step: 'settings' | 'income_manager' | 'add_income' | 'scroll_to_commitments' | 'add_commitment' | 'nav_cards' | 'add_card' | 'nav_calendar' | 'nav_planner' | 'nav_hub' | 'commitment_form' | 'commitment_save' | null) => void;
   hasHydrated: boolean;
   setHasHydrated: (hydrated: boolean) => void;
+  // Subscriptions
+  isPremium: boolean;
+  activeEntitlements: string[];
+  refreshSubscription: (customerInfo?: any) => Promise<void>;
 }
 
 // Initial data is now empty to avoid mocks
@@ -120,6 +126,60 @@ export const useAppStore = create<AppState>()(
       setGuideStep: (step) => set({ guideStep: step }),
       hasHydrated: false,
       setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
+      isPremium: false,
+      currentPlan: 'Gratis',
+      billingCycle: null,
+      expirationDate: null,
+      activeEntitlements: [],
+      refreshSubscription: async (customerInfo?: any) => {
+        const { SubscriptionService } = await import('../services/purchases/SubscriptionService');
+        const { entitlements, billingCycle, expirationDate } = customerInfo 
+          ? SubscriptionService.parseCustomerInfo(customerInfo)
+          : await SubscriptionService.checkEntitlements();
+        
+        const isPremium = entitlements.length > 0;
+        
+        // Determine plan based on highest entitlement
+        let plan: 'Gratis' | 'Pro' | 'Elite' = 'Gratis';
+        if (entitlements.includes('elite')) {
+          plan = 'Elite';
+        } else if (entitlements.includes('pro')) {
+          plan = 'Pro';
+        }
+
+        set({ 
+          isPremium, 
+          activeEntitlements: entitlements,
+          currentPlan: plan,
+          billingCycle,
+          expirationDate
+        });
+
+        // Sync to Firebase
+        const user = get().user;
+        if (user?.uid) {
+          try {
+            const planMap: any = { 'Gratis': 'free', 'Pro': 'pro', 'Elite': 'elite' };
+            const firestorePlan = planMap[plan] || 'free';
+            console.log(`DEBUG: Syncing to Firestore for user ${user.uid}:`, {
+              plan: firestorePlan,
+              billing_cycle: billingCycle,
+              expiration_date: expirationDate
+            });
+            
+            await setDoc(doc(db, 'users', user.uid), {
+              plan: firestorePlan,
+              billing_cycle: billingCycle || null,
+              expiration_date: expirationDate || null
+            }, { merge: true });
+            console.log('✅ Subscription successfully synced to Firestore');
+          } catch (error) {
+            console.error('❌ Error syncing subscription to Firestore:', error);
+          }
+        } else {
+          console.warn('DEBUG: Cannot sync subscription - No user UID in store');
+        }
+      },
       updateNotificationPreferences: async (prefs) => {
         const newPrefs = { ...get().notificationPreferences, ...prefs };
         set({ notificationPreferences: newPrefs });
@@ -151,9 +211,8 @@ export const useAppStore = create<AppState>()(
         set((state) => ({ incomes: state.incomes.filter(i => i.id !== id) }));
         get().deleteFromFirestore('incomes', id);
       },
-      currentPlan: 'Gratis',
       setCurrentPlan: async (plan) => {
-        set({ currentPlan: plan });
+        set({ currentPlan: plan, billingCycle: null, expirationDate: null });
 
         const user = get().user;
         if (user?.uid) {
@@ -359,24 +418,32 @@ export const useAppStore = create<AppState>()(
             if (data.firstName) set({ firstName: data.firstName });
             if (data.lastName) set({ lastName: data.lastName });
             if (data.notificationPreferences) set({ notificationPreferences: data.notificationPreferences });
-            if (data.onboarding?.completed !== undefined) {
+            const onboardingFlag = data.isOnboardingComplete ?? data.onboarding?.completed;
+            if (onboardingFlag !== undefined) {
               // Only auto-sync completion status if we're not currently showing the welcome overlay
               // to prevent premature unmounting of the OnboardingScreen
               if (!get().isWelcomeOverlayVisible) {
-                set({ isOnboardingCompleted: data.onboarding.completed });
+                set({ isOnboardingCompleted: onboardingFlag });
               }
             } else {
-              // If field is missing, it's a new or old user without onboarding record
-              // For safety, if user has data (incomes/cards), assume completed
-              if (!get().isWelcomeOverlayVisible && data.incomes?.length > 0) {
+              // If field is missing, check if user has data to infer completion
+              // But ONLY if we don't already think onboarding is complete locally
+              if (!get().isOnboardingCompleted && !get().isWelcomeOverlayVisible && data.incomes?.length > 0) {
+                console.log('DEBUG: Inferring onboarding complete from incomes');
                 set({ isOnboardingCompleted: true });
-              } else if (!get().isWelcomeOverlayVisible) {
-                set({ isOnboardingCompleted: false });
               }
+              // CRITICAL: We NO LONGER set isOnboardingCompleted to false here if it's missing.
+              // This prevents flickering if the document is briefly incomplete or from an old version.
             }
             if (data.plan) {
               const planMap: any = { 'free': 'Gratis', 'pro': 'Pro', 'elite': 'Elite' };
-              set({ currentPlan: planMap[data.plan] || 'Gratis' });
+              const currentPlan = planMap[data.plan] || 'Gratis';
+              set({ 
+                currentPlan,
+                billingCycle: data.billing_cycle || null,
+                expirationDate: data.expiration_date || null,
+                isPremium: currentPlan !== 'Gratis'
+              });
             }
           } else {
             // Document doesn't exist yet -> New user
@@ -441,7 +508,8 @@ export const useAppStore = create<AppState>()(
           firstName: data.firstName,
           lastName: data.lastName,
           email: user.email,
-          onboarding: onboardingData
+          onboarding: onboardingData,
+          isOnboardingComplete: true
         }, { merge: true });
         // Does NOT set isOnboardingCompleted — caller shows welcome screen first
       },

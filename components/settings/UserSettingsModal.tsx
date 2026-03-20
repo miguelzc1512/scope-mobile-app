@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View, Text, ScrollView, TouchableOpacity, Switch, Alert, Linking, Share, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Modal as RNModal, TouchableWithoutFeedback, Platform, Animated, Switch, Linking, Alert, Share } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -27,6 +27,7 @@ import {
     Share2,
     AlertTriangle,
     Plus,
+    Crown, // Added Crown icon
 } from 'lucide-react-native';
 
 import { useAppStore, getTotalIncome } from '../../store/appStore';
@@ -110,6 +111,8 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
         setLanguage,
         incomes,
         currentPlan,
+        billingCycle,
+        expirationDate,
         email,
         guideStep,
         setGuideStep,
@@ -160,13 +163,24 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                         </Text>
                         <View style={{ backgroundColor: currentPlan === 'Elite' ? '#FBBF24' : currentPlan === 'Pro' ? colors.textPrimary : colors.surfaceHover }} className="px-2 py-0.5 rounded-full">
                             <Text style={{ color: (currentPlan === 'Elite' || currentPlan === 'Pro') ? colors.background : colors.textMuted }} className="text-[10px] font-bold uppercase tracking-tighter">
-                                {currentPlan}
+                                {currentPlan}{billingCycle ? ` (${billingCycle === 'yearly' ? 'Anual' : 'Mensual'})` : ''}
                             </Text>
                         </View>
                     </View>
                     <Text style={{ color: colors.textMuted }} className="text-xs mb-1">
                         {user?.email || 'Sin correo vinculado'}
                     </Text>
+
+                    {expirationDate && currentPlan !== 'Gratis' && (
+                        <View className="mt-4 items-center bg-zinc-100 dark:bg-zinc-900 px-4 py-2 rounded-2xl">
+                             <Text style={{ color: colors.textMuted }} className="text-[9px] uppercase font-black tracking-[2px] mb-0.5">
+                                PRÓXIMA RENOVACIÓN
+                            </Text>
+                            <Text style={{ color: colors.textPrimary }} className="text-[13px] font-bold">
+                                {new Date(expirationDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'long', year: 'numeric' })}
+                            </Text>
+                        </View>
+                    )}
                 </View>
 
                 {/* Top Level Quick Actions */}
@@ -179,14 +193,26 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                     >
                         <View className="flex-row items-center">
                             <View style={{ backgroundColor: colors.surfaceHover }} className="p-2 rounded-lg mr-3">
-                                <CreditCard size={16} color={colors.textPrimary} />
+                                <Crown size={18} color={currentPlan !== 'Gratis' ? '#FBBF24' : colors.textPrimary} fill={currentPlan !== 'Gratis' ? '#FBBF24' : 'transparent'} />
                             </View>
                             <View>
-                                <Text style={{ color: colors.textPrimary }} className="font-medium">Plan de Suscripción</Text>
-                                <Text style={{ color: colors.textMuted }} className="text-[10px]">{currentPlan}</Text>
+                                <Text style={{ color: colors.textPrimary }} className="font-semibold">Plan de Suscripción</Text>
+                                <Text style={{ color: colors.textMuted }} className="text-[10px]">
+                                    {currentPlan === 'Gratis' ? 'Descubre Scope Premium' : `Suscripción ${billingCycle === 'yearly' ? 'Anual' : 'Mensual'} activa`}
+                                </Text>
                             </View>
                         </View>
-                        <ChevronRight size={16} color={colors.textMuted} />
+                        <View className="flex-row items-center gap-2">
+                             {currentPlan !== 'Gratis' && (
+                                <TouchableOpacity 
+                                    onPress={() => Linking.openURL('https://apps.apple.com/account/subscriptions')}
+                                    className="px-2 py-1 bg-zinc-200 dark:bg-zinc-800 rounded-lg"
+                                >
+                                    <Text style={{ color: colors.textPrimary }} className="text-[10px] font-bold">Gestionar</Text>
+                                </TouchableOpacity>
+                            )}
+                            <ChevronRight size={16} color={colors.textMuted} />
+                        </View>
                     </TouchableOpacity>
 
                     {/* Income Manager */}

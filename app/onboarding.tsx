@@ -5,8 +5,10 @@ import { useTheme } from '../context/ThemeContext';
 import { useAppStore } from '../store/appStore';
 import { LinearGradient } from 'expo-linear-gradient';
 import { ChevronRight, Check, User, Search, Target, Zap, Crown, Trophy, ShieldCheck } from 'lucide-react-native';
-import { NotificationRequestModal } from '../components/onboarding/NotificationRequestModal';
-import { NotificationService } from '../services/notifications/NotificationService';
+import { SubscriptionService } from '../services/purchases/SubscriptionService';
+import { PurchasesPackage } from 'react-native-purchases';
+import { Alert } from 'react-native';
+
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -73,6 +75,7 @@ export default function OnboardingScreen() {
         completeOnboarding,
         markOnboardingComplete,
         setCurrentPlan,
+        refreshSubscription,
         isWelcomeOverlayVisible,
         setWelcomeOverlayVisible,
         setGuideStep
@@ -80,7 +83,7 @@ export default function OnboardingScreen() {
     const user = useAppStore(state => state.user);
     const [step, setStep] = useState(1);
     const [loading, setLoading] = useState(false);
-    const [isNotificationModalVisible, setNotificationModalVisible] = useState(false);
+    const [packages, setPackages] = useState<PurchasesPackage[]>([]);
 
     // Form State
     const [firstName, setFirstName] = useState('');
@@ -91,6 +94,20 @@ export default function OnboardingScreen() {
     const [selectedPlan, setSelectedPlan] = useState<'Gratis' | 'Pro' | 'Elite'>('Pro');
     const [selectedTab, setSelectedTab] = useState<'Pro' | 'Elite'>('Pro');
     const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+    const [isPurchasing, setIsPurchasing] = useState(false);
+
+    React.useEffect(() => {
+        const fetchOfferings = async () => {
+            const offering = await SubscriptionService.getOfferings();
+            if (offering) {
+                setPackages(offering.availablePackages);
+            }
+        };
+
+        if (step === 4) {
+            fetchOfferings();
+        }
+    }, [step]);
 
     const handleNext = () => {
         if (step === 1 && (!firstName || !lastName)) return;
@@ -100,13 +117,46 @@ export default function OnboardingScreen() {
         if (step < 4) {
             setStep(step + 1);
         } else {
-            // If on step 4, the main action always uses a paid plan
-            const planToSubmit = selectedPlan === 'Gratis' ? 'Pro' : selectedPlan;
-            handleSubmit(planToSubmit);
+            // If on step 4, the main action (Continue) triggers the purchase of the currently selected plan
+            // selectedPlan defaults to 'Pro' and is updated via tabs.
+            if (selectedPlan !== 'Gratis') {
+                handlePurchase(selectedPlan);
+            } else {
+                // Fallback, though typically "Continue for Free" is handled separately
+                handleSubmit('Gratis');
+            }
         }
     };
 
-    const handleSubmit = async (planOverride?: 'Gratis' | 'Pro' | 'Elite') => {
+    const handlePurchase = async (planToPurchase: 'Pro' | 'Elite') => {
+        // Find correct package matching the plan name and cycle
+        const pkg = packages.find(p => {
+            const prodId = p.product.identifier.toLowerCase();
+            return prodId.includes(planToPurchase.toLowerCase()) && 
+                   prodId.includes(billingCycle === 'monthly' ? 'monthly' : 'annual');
+        });
+
+        if (!pkg) {
+            Alert.alert('Error', `El plan ${planToPurchase} no está disponible en este momento.`);
+            return;
+        }
+
+        setIsPurchasing(true);
+        try {
+            const customerInfo = await SubscriptionService.purchasePackage(pkg);
+            if (customerInfo) {
+                await handleSubmit(planToPurchase, customerInfo);
+            }
+        } catch (error: any) {
+            if (!error.userCancelled) {
+                Alert.alert('Error', 'Hubo un problema con la compra. Por favor intenta de nuevo.');
+            }
+        } finally {
+            setIsPurchasing(false);
+        }
+    };
+
+    const handleSubmit = async (planOverride?: 'Gratis' | 'Pro' | 'Elite', customerInfo?: any) => {
         if (!purpose) return;
         setLoading(true);
         try {
@@ -116,7 +166,13 @@ export default function OnboardingScreen() {
             setWelcomeOverlayVisible(true);
 
             const finalPlan = planOverride || selectedPlan;
-            await setCurrentPlan(finalPlan);
+            
+            // If we have customerInfo, sync it immediately
+            if (customerInfo) {
+                await refreshSubscription(customerInfo);
+            } else {
+                await setCurrentPlan(finalPlan);
+            }
 
             await completeOnboarding({
                 firstName,
@@ -139,18 +195,7 @@ export default function OnboardingScreen() {
         markOnboardingComplete(fName, lName);
     };
 
-    const handleAcceptNotifications = async () => {
-        if (user?.uid) {
-            await NotificationService.registerForPushNotificationsAsync(user.uid);
-        }
-        setNotificationModalVisible(false);
-        handleOnboardingFinalize(firstName, lastName);
-    };
 
-    const handleSkipNotifications = () => {
-        setNotificationModalVisible(false);
-        handleOnboardingFinalize(firstName, lastName);
-    };
 
     const renderStep = () => {
         switch (step) {
@@ -524,14 +569,14 @@ export default function OnboardingScreen() {
 
                         <TouchableOpacity
                             onPress={handleNext}
-                            disabled={loading || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)}
+                            disabled={loading || isPurchasing || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)}
                             style={{
                                 backgroundColor: isDark ? '#ffffff' : '#000000',
-                                opacity: (loading || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)) ? 0.5 : 1
+                                opacity: (loading || isPurchasing || (step === 1 && (!firstName || !lastName)) || (step === 2 && !source) || (step === 3 && !purpose)) ? 0.5 : 1
                             }}
                             className="w-full py-5 rounded-2xl flex-row items-center justify-center shadow-lg"
                         >
-                            {loading ? (
+                            {loading || isPurchasing ? (
                                 <ActivityIndicator color={isDark ? '#000000' : '#ffffff'} />
                             ) : (
                                 <>
@@ -601,7 +646,7 @@ export default function OnboardingScreen() {
                             {/* Start button */}
                             <TouchableOpacity
                                 onPress={() => {
-                                    setNotificationModalVisible(true);
+                                    handleOnboardingFinalize(firstName, lastName);
                                 }}
                                 style={{
                                     backgroundColor: isDark ? '#ffffff' : '#000000',
@@ -621,11 +666,7 @@ export default function OnboardingScreen() {
                 )}
             </AnimatePresence>
 
-            <NotificationRequestModal
-                isVisible={isNotificationModalVisible}
-                onAccept={handleAcceptNotifications}
-                onSkip={handleSkipNotifications}
-            />
+
         </View>
     );
 }

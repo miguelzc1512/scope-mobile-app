@@ -111,11 +111,15 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
         <Modal visible={isOpen} animationType="slide" transparent>
             <KeyboardAvoidingView
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+                keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
                 className="flex-1 justify-end"
             >
                 <View
-                    style={{ backgroundColor: isDark ? '#171717' : '#ffffff' }}
-                    className="p-8 rounded-t-[40px] shadow-2xl border-t border-zinc-800/50"
+                    style={{
+                        backgroundColor: isDark ? '#171717' : '#ffffff',
+                        borderTopColor: isDark ? 'rgba(39, 39, 42, 0.5)' : 'rgba(228, 228, 231, 0.5)'
+                    }}
+                    className="p-8 rounded-t-[40px] shadow-2xl border-t"
                 >
                     <View className="flex-row justify-between items-center mb-6">
                         <Text style={{ color: colors.textPrimary }} className="text-2xl font-bold">
@@ -126,24 +130,32 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                         </TouchableOpacity>
                     </View>
 
-                    <View className="space-y-4 mb-6">
-                        <View>
+                    <View className="mb-6">
+                        <View className="mb-4">
                             <Text style={{ color: colors.textMuted }} className="text-xs font-bold uppercase mb-2 ml-1">Email</Text>
-                            <TextInput
-                                value={email}
-                                onChangeText={setEmail}
-                                placeholder="name@example.com"
-                                placeholderTextColor="#71717a"
-                                keyboardType="email-address"
-                                autoCapitalize="none"
-                                style={{ backgroundColor: isDark ? '#262626' : '#f4f4f5', color: colors.textPrimary }}
-                                className="p-4 rounded-xl text-base"
-                            />
+                            <View
+                                style={{ backgroundColor: isDark ? '#262626' : '#f4f4f5' }}
+                                className="rounded-xl"
+                            >
+                                <TextInput
+                                    value={email}
+                                    onChangeText={setEmail}
+                                    placeholder="name@example.com"
+                                    placeholderTextColor="#71717a"
+                                    keyboardType="email-address"
+                                    autoCapitalize="none"
+                                    autoCorrect={false}
+                                    spellCheck={false}
+                                    keyboardAppearance={isDark ? 'dark' : 'light'}
+                                    style={{ color: colors.textPrimary, height: 56 }}
+                                    className="px-4 text-base rounded-xl"
+                                />
+                            </View>
                         </View>
 
                         <View className="mt-4">
                             <Text style={{ color: colors.textMuted }} className="text-xs font-bold uppercase mb-2 ml-1">Password</Text>
-                            <View 
+                            <View
                                 style={{ backgroundColor: isDark ? '#262626' : '#f4f4f5' }}
                                 className="rounded-xl flex-row items-center pr-4"
                             >
@@ -153,8 +165,11 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                                     placeholder="••••••••"
                                     placeholderTextColor="#71717a"
                                     secureTextEntry={!showPassword}
-                                    style={{ color: colors.textPrimary }}
-                                    className="p-4 rounded-xl text-base flex-1"
+                                    autoCorrect={false}
+                                    spellCheck={false}
+                                    keyboardAppearance={isDark ? 'dark' : 'light'}
+                                    style={{ color: colors.textPrimary, height: 56 }}
+                                    className="px-4 text-base flex-1 rounded-xl"
                                 />
                                 <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
                                     {showPassword ? (
@@ -194,7 +209,7 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                     >
                         <Text style={{ color: colors.textMuted, lineHeight: 24 }} className="text-center text-sm">
                             {isSignUp ? "Already have an account? " : "Don't have an account? "}
-                            <Text 
+                            <Text
                                 style={{ color: isDark ? '#ffffff' : '#000000' }}
                                 className="font-bold"
                             >
@@ -204,8 +219,8 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
                     </TouchableOpacity>
 
                     <View className="mt-8">
-                        <Text 
-                            style={{ color: colors.textMuted }} 
+                        <Text
+                            style={{ color: colors.textMuted }}
                             className="text-[10px] leading-4 text-center px-2"
                             numberOfLines={1}
                             adjustsFontSizeToFit
@@ -221,29 +236,15 @@ function EmailAuthModal({ isOpen, onClose, colors, isDark }: EmailAuthModalProps
 
 export default function AuthScreen() {
     const { colors, isDark } = useTheme();
-    const [showMethods, setShowMethods] = useState(false);
+    const [showMethods, setShowMethods] = useState(true);
     const [loading, setLoading] = useState(false);
     const [emailModalOpen, setEmailModalOpen] = useState(false);
 
-    // URL para redirección (Forzamos el uso del proxy de Expo para Google en desarrollo)
-    const redirectUri = AuthSession.makeRedirectUri({
-        scheme: 'scope-mobile',
-        path: 'auth',
-    });
-
-    // En Expo Go, Google requiere una URL HTTPS. Si detecta la IP local, usamos el proxy oficial.
-    const finalRedirectUri = redirectUri.startsWith('exp://')
-        ? 'https://auth.expo.io/@miguelzc1512/scope-mobile'
-        : redirectUri;
-
-    console.log("Redirect URI final para Google:", finalRedirectUri);
-
     // Google Auth Hook
     const [request, response, promptAsync] = Google.useAuthRequest({
-        iosClientId: '347300718158-eluhkafu1qnernj55478v9fn2fs3q0kb.apps.googleusercontent.com',
+        iosClientId: '347300718158-3i3c01qimdaash2qjkicioa3jtpd5r9l.apps.googleusercontent.com',
         androidClientId: '347300718158-eluhkafu1qnernj55478v9fn2fs3q0kb.apps.googleusercontent.com',
         webClientId: '347300718158-eluhkafu1qnernj55478v9fn2fs3q0kb.apps.googleusercontent.com',
-        redirectUri: finalRedirectUri,
     });
 
     useEffect(() => {
@@ -260,10 +261,7 @@ export default function AuthScreen() {
     }, [response]);
 
     useEffect(() => {
-        const timer = setTimeout(() => {
-            setShowMethods(true);
-        }, 1500);
-        return () => clearTimeout(timer);
+        // Intro timer removed to speed up loading
     }, []);
 
     const handleLogin = async (method: string) => {
@@ -310,8 +308,7 @@ export default function AuthScreen() {
             } else if (method === 'google') {
                 const result = await promptAsync();
                 if (result.type !== 'success') {
-                    console.log("Google redirect URI used:", finalRedirectUri);
-                    // If using Expo Go, this usually requires whitelisting https://auth.expo.io/@...
+                    console.log("Google sign in failed or canceled");
                 }
             }
         } catch (error: any) {
@@ -326,110 +323,96 @@ export default function AuthScreen() {
     };
 
     return (
-        <View style={{ backgroundColor: colors.background }} className="flex-1 items-center justify-center">
+        <View style={{ backgroundColor: colors.background }} className="flex-1 items-center">
             <LinearGradient
                 colors={isDark ? ['#000000', '#1a1a1a'] : ['#ffffff', '#f0f0f0']}
                 className="absolute inset-0"
             />
 
-            <View className="items-center justify-center w-full">
+            <View className="flex-1 items-center justify-center w-full">
                 <MotiView
-                    from={{ opacity: 0, scale: 0.8, translateY: 0 }}
-                    animate={{
-                        opacity: 1,
-                        scale: 1,
-                        translateY: showMethods ? -SCREEN_HEIGHT * 0.2 : 0
-                    }}
-                    transition={{
-                        type: 'timing',
-                        duration: 1000,
-                        translateY: {
-                            type: 'spring',
-                            damping: 15,
-                        }
-                    }}
+                    from={{ opacity: 0, scale: 0.8 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ type: 'timing', duration: 1000 }}
                     className="items-center"
                 >
-                    <Image
-                        source={require('../assets/icon.png')}
-                        style={{ width: 120, height: 120, borderRadius: 24 }}
-                    />
-                    <MotiView
-                        from={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ delay: 500 }}
-                    >
-                        <Text style={{ color: colors.textPrimary }} className="text-4xl font-black mt-4 tracking-tighter">Scope</Text>
-                    </MotiView>
+                    <View className="mb-6 shadow-2xl">
+                        <Image
+                            source={isDark ? require('../assets/icon.png') : require('../assets/icon_black.png')}
+                            style={{ width: 200, height: 200, borderRadius: 24 }}
+                            resizeMode="contain"
+                        />
+                    </View>
+                    <Text style={{ color: colors.textPrimary }} className="text-4xl font-black tracking-tight">Scope</Text>
                 </MotiView>
-
-                <AnimatePresence>
-                    {showMethods && (
-                        <MotiView
-                            from={{ opacity: 0, translateY: 50 }}
-                            animate={{ opacity: 1, translateY: 0 }}
-                            exit={{ opacity: 0, translateY: 50 }}
-                            transition={{ type: 'timing', duration: 800, delay: 200 }}
-                            className="w-full px-8 absolute top-[130%]"
-                        >
-                            <Text style={{ color: colors.textMuted }} className="text-center text-xs font-bold uppercase tracking-[3px] mb-8">Continuar con</Text>
-
-                            <TouchableOpacity
-                                onPress={() => handleLogin('apple')}
-                                disabled={loading}
-                                className="bg-black w-full py-4 rounded-2xl flex-row items-center justify-center mb-4 shadow-sm"
-                            >
-                                <AppleLogo color="white" />
-                                <Text className="text-white font-bold ml-3 text-base">Continue with Apple</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                onPress={() => handleLogin('google')}
-                                disabled={loading}
-                                style={{ backgroundColor: '#ffffff', borderColor: '#e5e5e5', borderWidth: 1 }}
-                                className="w-full py-4 rounded-2xl flex-row items-center justify-center mb-4 shadow-sm border border-zinc-200"
-                            >
-                                <GoogleLogo />
-                                <Text className="text-zinc-800 font-bold ml-3 text-base">Continue with Google</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity
-                                onPress={() => handleLogin('email')}
-                                disabled={loading}
-                                style={{ backgroundColor: isDark ? '#ffffff' : '#000000' }}
-                                className="w-full py-4 rounded-2xl flex-row items-center justify-center shadow-sm"
-                            >
-                                {loading ? (
-                                    <ActivityIndicator color={isDark ? '#000000' : '#ffffff'} />
-                                ) : (
-                                    <>
-                                        <MailLogo color={isDark ? '#000000' : '#ffffff'} />
-                                        <Text style={{ color: isDark ? '#000000' : '#ffffff' }} className="font-bold ml-3 text-base">Continue with Email</Text>
-                                    </>
-                                )}
-                            </TouchableOpacity>
-
-                            <View className="mt-8">
-                                <Text 
-                                    style={{ color: colors.textMuted }} 
-                                    className="text-[10px] leading-4 text-center px-4"
-                                    numberOfLines={1}
-                                    adjustsFontSizeToFit
-                                >
-                                    By continuing, you agree to our <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/terms')}>Terms</Text> and <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/privacy')}>Privacy Policy</Text>.
-                                </Text>
-                            </View>
-                        </MotiView>
-                    )}
-                </AnimatePresence>
-
-                <EmailAuthModal
-                    isOpen={emailModalOpen}
-                    onClose={() => setEmailModalOpen(false)}
-                    colors={colors}
-                    isDark={isDark}
-                />
             </View>
+
+            <AnimatePresence>
+                {showMethods && (
+                    <MotiView
+                        from={{ opacity: 0, translateY: 20 }}
+                        animate={{ opacity: 1, translateY: 0 }}
+                        exit={{ opacity: 0, translateY: 20 }}
+                        transition={{ type: 'timing', duration: 400 }}
+                        className="w-full px-8 pb-12"
+                    >
+                        <Text style={{ color: colors.textMuted }} className="text-center text-xs font-bold uppercase tracking-[3px] mb-8">Continuar con</Text>
+
+                        <TouchableOpacity
+                            onPress={() => handleLogin('apple')}
+                            disabled={loading}
+                            className="bg-black w-full py-4 rounded-2xl flex-row items-center justify-center mb-4 shadow-sm"
+                        >
+                            <AppleLogo color="white" />
+                            <Text className="text-white font-bold ml-3 text-base">Continue with Apple</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={() => handleLogin('google')}
+                            disabled={loading}
+                            style={{ backgroundColor: '#ffffff', borderColor: '#e5e5e5', borderWidth: 1 }}
+                            className="w-full py-4 rounded-2xl flex-row items-center justify-center mb-4 shadow-sm border border-zinc-200"
+                        >
+                            <GoogleLogo />
+                            <Text className="text-zinc-800 font-bold ml-3 text-base">Continue with Google</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={() => handleLogin('email')}
+                            disabled={loading}
+                            style={{ backgroundColor: isDark ? '#ffffff' : '#000000' }}
+                            className="w-full py-4 rounded-2xl flex-row items-center justify-center shadow-sm"
+                        >
+                            {loading ? (
+                                <ActivityIndicator color={isDark ? '#000000' : '#ffffff'} />
+                            ) : (
+                                <>
+                                    <MailLogo color={isDark ? '#000000' : '#ffffff'} />
+                                    <Text style={{ color: isDark ? '#000000' : '#ffffff' }} className="font-bold ml-3 text-base">Continue with Email</Text>
+                                </>
+                            )}
+                        </TouchableOpacity>
+
+                        <View className="mt-8">
+                            <Text
+                                style={{ color: colors.textMuted }}
+                                className="text-[10px] leading-4 text-center px-4"
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                            >
+                                By continuing, you agree to our <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/terms')}>Terms</Text> and <Text className="font-bold" onPress={() => Linking.openURL('https://scope-finance.com/privacy')}>Privacy Policy</Text>.
+                            </Text>
+                        </View>
+                    </MotiView>
+                )}
+            </AnimatePresence>
+
+            <EmailAuthModal
+                isOpen={emailModalOpen}
+                onClose={() => setEmailModalOpen(false)}
+                colors={colors}
+                isDark={isDark}
+            />
         </View>
     );
 }
