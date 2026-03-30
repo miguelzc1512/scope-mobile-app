@@ -2,7 +2,6 @@ import * as React from 'react';
 import { View, Text, TouchableOpacity, ScrollView, Modal as RNModal, TouchableWithoutFeedback, Platform, Animated, Switch, Linking, Alert, Share } from 'react-native';
 import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { SecuritySettingsModal } from './SecuritySettingsModal';
 import {
     User,
@@ -119,7 +118,8 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
         logout,
         setSubscriptionModalOpen,
         notificationPreferences,
-        updateNotificationPreferences
+        updateNotificationPreferences,
+        skipTutorial
     } = useAppStore();
     const { preference, setPreference, colors, isDark } = useTheme();
     const [isIncomeModalOpen, setIsIncomeModalOpen] = React.useState(false);
@@ -248,6 +248,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                             message="En esta sección podras configurar todos tus ingresos"
                             position={{ top: 10, right: 20 }}
                             messageOffset={{ x: -35, y: 0 }}
+                            onSkip={skipTutorial}
                         />
                     </TouchableOpacity>
                 </View>
@@ -506,7 +507,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                                 ? 'https://apps.apple.com/app/scope' // Placeholder
                                 : 'market://details?id=com.scope.app'; // Placeholder
                             Linking.openURL(url).catch(() => {
-                                Alert.alert("Próximamente", "Estará disponible en las tiendas muy pronto.");
+                                Alert.alert("No disponible", "No se pudo abrir la tienda de aplicaciones. Intenta más tarde.");
                             });
                         }}
                     >
@@ -542,7 +543,7 @@ export function UserSettingsModal({ isOpen, onClose }: UserSettingsModalProps) {
                 <View className="mt-8 items-center opacity-50">
                     <View className="flex-row items-center mb-1">
                         <Info size={12} color={colors.textMuted} style={{ marginRight: 4 }} />
-                        <Text style={{ color: colors.textMuted }} className="text-[10px] font-medium">Scope v1.0.0 (BETA)</Text>
+                        <Text style={{ color: colors.textMuted }} className="text-[10px] font-medium">Scope v1.0.0</Text>
                     </View>
                     <Text style={{ color: colors.textMuted }} className="text-[9px]">Crafted with obsession for your freedom</Text>
                 </View>

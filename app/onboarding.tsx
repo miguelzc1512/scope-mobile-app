@@ -78,7 +78,8 @@ export default function OnboardingScreen() {
         refreshSubscription,
         isWelcomeOverlayVisible,
         setWelcomeOverlayVisible,
-        setGuideStep
+        setGuideStep,
+        hasSeenTutorial
     } = useAppStore();
     const user = useAppStore(state => state.user);
     const [step, setStep] = useState(1);
@@ -190,7 +191,9 @@ export default function OnboardingScreen() {
     };
 
     const handleOnboardingFinalize = (fName: string, lName: string) => {
-        setGuideStep('settings');
+        if (!hasSeenTutorial) {
+            setGuideStep('settings');
+        }
         setWelcomeOverlayVisible(false);
         markOnboardingComplete(fName, lName);
     };

@@ -7,7 +7,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { cn } from '../../utils/cn';
 import { SubscriptionService } from '../../services/purchases/SubscriptionService';
 import { PurchasesPackage } from 'react-native-purchases';
-import { Alert, ActivityIndicator } from 'react-native';
+import { Alert, ActivityIndicator, Linking } from 'react-native';
 
 interface SubscriptionPlanModalProps {
     isOpen: boolean;
@@ -283,11 +283,20 @@ export function SubscriptionPlanModal({ isOpen, onClose, onFullyClosed }: Subscr
                 </TouchableOpacity>
 
                 {/* Restore Link */}
-                <TouchableOpacity onPress={handleRestore} disabled={isPurchasing} className="py-2">
+                <TouchableOpacity onPress={handleRestore} disabled={isPurchasing} className="py-2 mb-2">
                     <Text style={{ color: colors.textMuted }} className="text-xs font-bold uppercase tracking-widest">
                         Restaurar Compras
                     </Text>
                 </TouchableOpacity>
+
+                <View className="flex-row items-center justify-center gap-6 mb-3">
+                    <TouchableOpacity onPress={() => Linking.openURL('https://scope-finance.com/terms')} className="py-1">
+                        <Text style={{ color: colors.textMuted }} className="text-[10px] underline">Términos de Uso</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => Linking.openURL('https://scope-finance.com/privacy')} className="py-1">
+                        <Text style={{ color: colors.textMuted }} className="text-[10px] underline">Política de Privacidad</Text>
+                    </TouchableOpacity>
+                </View>
 
                 <Text style={{ color: colors.textMuted }} className="text-[11px] text-center px-8 leading-4">
                     Renovaciones automáticas mensuales. Cancela en cualquier momento.

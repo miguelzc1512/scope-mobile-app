@@ -10,7 +10,7 @@ import { GuidePulse } from '../../components/ui/GuidePulse';
 export default function TabLayout() {
     const { colors } = useTheme();
     const insets = useSafeAreaInsets();
-    const { guideStep, setGuideStep } = useAppStore();
+    const { guideStep, setGuideStep, skipTutorial } = useAppStore();
     const segments = useSegments();
 
     // Detect when user moves to tabs to advance the guide
@@ -94,6 +94,7 @@ export default function TabLayout() {
                     left: (Dimensions.get('window').width / 5) * 1.65 - 20
                 }}
                 messageOffset={{ x: 10, y: -110 }}
+                onSkip={skipTutorial}
             />
 
             <GuidePulse
@@ -104,6 +105,7 @@ export default function TabLayout() {
                     left: (Dimensions.get('window').width / 5) * 2.5 - 20
                 }}
                 messageOffset={{ x: 0, y: -150 }}
+                onSkip={skipTutorial}
             />
 
             <GuidePulse
@@ -114,6 +116,7 @@ export default function TabLayout() {
                     left: (Dimensions.get('window').width / 5) * 3.35 - 20
                 }}
                 messageOffset={{ x: 0, y: -150 }}
+                onSkip={skipTutorial}
             />
 
             <GuidePulse
@@ -124,6 +127,7 @@ export default function TabLayout() {
                     left: (Dimensions.get('window').width / 5) * 4.2 - 20
                 }}
                 messageOffset={{ x: -5, y: -150 }}
+                onSkip={skipTutorial}
             />
         </View>
     );

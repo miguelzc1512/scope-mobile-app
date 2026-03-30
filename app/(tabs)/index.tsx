@@ -35,7 +35,7 @@ import { NotificationService } from '../../services/notifications/NotificationSe
 
 
 export default function DashboardScreen() {
-    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, buckets, addCommitment, updateCommitment, deleteCommitment, setUser, user, currentPlan, guideStep, setGuideStep } = useAppStore();
+    const { isGhostMode, toggleGhostMode, incomes, commitments, cards, buckets, addCommitment, updateCommitment, deleteCommitment, setUser, user, currentPlan, guideStep, setGuideStep, skipTutorial } = useAppStore();
     const { colors, isDark } = useTheme();
     // const totalIncome = useMemo(() => getTotalIncome(incomes), [incomes]); // Removed in favor of central totals
 
@@ -363,6 +363,7 @@ export default function DashboardScreen() {
                                 message="Crea tu primer compromiso"
                                 position={{ top: 5, right: 60 }}
                                 messageOffset={{ x: 0, y: 0 }}
+                                onSkip={skipTutorial}
                             />
                         </View>
                         <Button
@@ -568,6 +569,7 @@ export default function DashboardScreen() {
                     right: 33 // 16 (px-4) + 24 (LiquidGlass px-6) + 20 (half button)
                 }}
                 messageOffset={{ x: -35, y: 10 }}
+                onSkip={skipTutorial}
             />
         </View >
     );

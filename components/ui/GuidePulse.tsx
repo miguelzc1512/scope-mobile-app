@@ -4,11 +4,9 @@ import Animated, {
     withRepeat, 
     withTiming, 
     useSharedValue, 
-    withDelay,
-    withSequence,
     Easing
 } from 'react-native-reanimated';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { MotiView } from 'moti';
 import { useTheme } from '../../context/ThemeContext';
 
@@ -18,9 +16,10 @@ interface GuidePulseProps {
     position?: { top?: number; left?: number; right?: number; bottom?: number };
     alignment?: 'top' | 'bottom' | 'left' | 'right';
     messageOffset?: { x?: number; y?: number };
+    onSkip?: () => void;
 }
 
-export function GuidePulse({ visible, message, position, alignment = 'bottom', messageOffset }: GuidePulseProps) {
+export function GuidePulse({ visible, message, position, alignment = 'bottom', messageOffset, onSkip }: GuidePulseProps) {
     const { colors, isDark } = useTheme();
     const scale = useSharedValue(1);
     const opacity = useSharedValue(0.6);
@@ -55,14 +54,14 @@ export function GuidePulse({ visible, message, position, alignment = 'bottom', m
 
     return (
         <View 
-            pointerEvents="none" 
+            pointerEvents="box-none" 
             style={[
                 styles.container, 
                 position
             ]}
         >
             {/* Pulsing Circle */}
-            <View style={styles.pulseContainer}>
+            <View style={styles.pulseContainer} pointerEvents="none">
                 <Animated.View
                     style={[
                         styles.pulse,
@@ -89,6 +88,17 @@ export function GuidePulse({ visible, message, position, alignment = 'bottom', m
                     {message}
                 </Text>
                 
+                {onSkip && (
+                    <TouchableOpacity 
+                        onPress={onSkip} 
+                        style={styles.skipButton}
+                        activeOpacity={0.7}
+                    >
+                        <Text style={{ color: isDark ? 'rgba(0,0,0,0.5)' : 'rgba(255,255,255,0.6)', fontSize: 10, marginTop: 6, textDecorationLine: 'underline' }} className="text-center font-medium">
+                            Omitir Tutorial
+                        </Text>
+                    </TouchableOpacity>
+                )}
             </MotiView>
         </View>
     );
@@ -132,6 +142,10 @@ const styles = StyleSheet.create({
         shadowRadius: 8,
         elevation: 10,
     },
+    skipButton: {
+        marginTop: 2,
+        alignSelf: 'center',
+    },
     arrow: {
         position: 'absolute',
         left: '50%',
@@ -145,3 +159,4 @@ const styles = StyleSheet.create({
         borderRightColor: 'transparent',
     }
 });
+

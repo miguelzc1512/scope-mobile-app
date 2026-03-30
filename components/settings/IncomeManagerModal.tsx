@@ -17,7 +17,8 @@ interface IncomeManagerModalProps {
 
 export function IncomeManagerModal({ isOpen, onClose, onSuccess, onFullyClosed }: IncomeManagerModalProps) {
     const { colors, isDark } = useTheme();
-    const { incomes, addIncome, updateIncome, deleteIncome, guideStep, setGuideStep } = useAppStore();
+    const { incomes, addIncome, updateIncome, deleteIncome, guideStep, setGuideStep, skipTutorial, currentPlan } = useAppStore();
+    const { PLAN_LIMITS } = require('../../utils/planLimits');
     const [isAdding, setIsAdding] = React.useState(false);
     const [editingId, setEditingId] = React.useState<string | null>(null);
 
@@ -45,11 +46,12 @@ export function IncomeManagerModal({ isOpen, onClose, onSuccess, onFullyClosed }
     const handleSave = () => {
         if (!name.trim() || !amount.trim()) return;
 
-        // Limite estricto de 5 ingresos
-        if (!editingId && incomes.length >= 5) {
+        // Límite por plan
+        const limit = PLAN_LIMITS[currentPlan].maxIngresos;
+        if (!editingId && incomes.length >= limit) {
             Alert.alert(
                 "Límite alcanzado",
-                "Puedes tener un máximo de 5 fuentes de ingresos simultáneas."
+                `Tu plan ${currentPlan} permite un máximo de ${limit} ${limit === 1 ? 'fuente' : 'fuentes'} de ingresos.`
             );
             return;
         }
@@ -162,6 +164,7 @@ export function IncomeManagerModal({ isOpen, onClose, onSuccess, onFullyClosed }
                             message="Pulsa aquí para agregar"
                             position={{ top: 5, right: 170 }}
                             messageOffset={{ x: 0, y: -10 }}
+                            onSkip={skipTutorial}
                         />
                     </TouchableOpacity>
                 )}

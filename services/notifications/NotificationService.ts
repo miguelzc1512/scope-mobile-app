@@ -76,6 +76,22 @@ export class NotificationService {
   }
 
   /**
+   * Remove push token from Firestore for a given user
+   */
+  static async unregisterPushToken(userId: string) {
+    if (!userId) return;
+    try {
+      await setDoc(doc(db, 'users', userId), {
+        pushToken: null,
+        updatedAt: new Date().toISOString()
+      }, { merge: true });
+      console.log('✅ Push Token removed from Firestore for user:', userId);
+    } catch (error) {
+      console.error('❌ Error in unregisterPushToken:', error);
+    }
+  }
+
+  /**
    * Schedule a local notification
    */
   static async scheduleLocalNotification(title: string, body: string, trigger: Notifications.NotificationTriggerInput, identifier?: string) {

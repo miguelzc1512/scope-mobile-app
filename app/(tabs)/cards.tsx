@@ -19,7 +19,7 @@ import { PremiumFeatureModal } from '../../components/ui/PremiumFeatureModal';
 import { NotificationService } from '../../services/notifications/NotificationService';
 
 export default function CardsScreen() {
-    const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment, currentPlan, guideStep, setGuideStep } = useAppStore();
+    const { user, isGhostMode, toggleGhostMode, cards, commitments, deleteCard, addCard, updateCard, updateCommitment, currentPlan, guideStep, setGuideStep, skipTutorial } = useAppStore();
     const { colors, isDark } = useTheme();
 
     const [showAddModal, setShowAddModal] = useState(false);
@@ -166,6 +166,7 @@ export default function CardsScreen() {
                             message="Agrega tu primera tarjeta aquí"
                             position={{ top: -2, left: -2 }}
                             messageOffset={{ x: -40, y: 10 }}
+                            onSkip={skipTutorial}
                         />
                     </View>
                 </LiquidGlass>

@@ -48,6 +48,9 @@ export function CreateGroupModal({ isOpen, onClose, onSave }: CreateGroupModalPr
     const [searchResults, setSearchResults] = React.useState<string[]>([]);
     const user = useAppStore(state => state.user);
     const addGroup = useAppStore(state => state.addGroup);
+    const groups = useAppStore(state => state.groups);
+    const currentPlan = useAppStore(state => state.currentPlan);
+    const { PLAN_LIMITS } = require('../../utils/planLimits');
 
     const handleSearch = async (overrideQuery?: string) => {
         const query = overrideQuery || searchQuery;
@@ -71,6 +74,17 @@ export function CreateGroupModal({ isOpen, onClose, onSave }: CreateGroupModalPr
 
     const handleSave = () => {
         if (!name) return;
+
+        const limit = PLAN_LIMITS[currentPlan].maxGroups;
+        if (groups.length >= limit) {
+            import('react-native').then(rn => {
+                rn.Alert.alert(
+                    "Límite alcanzado",
+                    `Tu plan ${currentPlan} permite crear un máximo de ${limit} ${limit === 1 ? 'grupo' : 'grupos'}.`
+                );
+            });
+            return;
+        }
 
         // Mobile compatibility: membersDetail includes basic info to avoid profile lookups
         const initialMember: GroupMember = {

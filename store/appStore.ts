@@ -61,7 +61,7 @@ interface AppState {
   user: any | null;
   isAuthenticated: boolean;
   setUser: (user: any | null) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   syncData: (userId: string) => Promise<() => void>;
   persistIncome: () => Promise<void>;
   persistCard: (card: CreditCard) => Promise<void>;
@@ -91,6 +91,9 @@ interface AppState {
   // Subscriptions
   isPremium: boolean;
   activeEntitlements: string[];
+  hasSeenTutorial: boolean;
+  skipTutorial: () => Promise<void>;
+  completeTutorial: () => Promise<void>;
   refreshSubscription: (customerInfo?: any) => Promise<void>;
 }
 
@@ -124,6 +127,25 @@ export const useAppStore = create<AppState>()(
       },
       guideStep: null,
       setGuideStep: (step) => set({ guideStep: step }),
+      hasSeenTutorial: false,
+      skipTutorial: async () => {
+        set({ guideStep: null, hasSeenTutorial: true });
+        const user = get().user;
+        if (user?.uid) {
+          await setDoc(doc(db, 'users', user.uid), {
+            hasSeenTutorial: true
+          }, { merge: true });
+        }
+      },
+      completeTutorial: async () => {
+        set({ guideStep: null, hasSeenTutorial: true });
+        const user = get().user;
+        if (user?.uid) {
+          await setDoc(doc(db, 'users', user.uid), {
+            hasSeenTutorial: true
+          }, { merge: true });
+        }
+      },
       hasHydrated: false,
       setHasHydrated: (hydrated) => set({ hasHydrated: hydrated }),
       isPremium: false,
@@ -147,8 +169,17 @@ export const useAppStore = create<AppState>()(
           plan = 'Pro';
         }
 
+        const currentLocalPlan = get().currentPlan;
+        
+        // Fix para entorno de desarrollo/sandbox: Las suscripciones de prueba expiran en minutos/horas.
+        // Esto evita volver a ser "Gratis" por expiración artificial de Sandbox mientras el dev prueba la app.
+        if (plan === 'Gratis' && currentLocalPlan !== 'Gratis' && __DEV__) {
+            console.log("🟢 DEBUG: Ignorando downgrade artificial a 'Gratis' en modo DEV.");
+            plan = currentLocalPlan;
+        }
+
         set({ 
-          isPremium, 
+          isPremium: plan !== 'Gratis', 
           activeEntitlements: entitlements,
           currentPlan: plan,
           billingCycle,
@@ -194,9 +225,10 @@ export const useAppStore = create<AppState>()(
       incomes: INITIAL_INCOMES,
       setIncomes: (incomes) => set({ incomes }),
       addIncome: (income) => {
-        const { incomes } = get();
-        if (incomes.length >= 5) {
-          return; // Hard limit of 5
+        const { incomes, currentPlan } = get();
+        const { PLAN_LIMITS } = require('../utils/planLimits');
+        if (incomes.length >= PLAN_LIMITS[currentPlan].maxIngresos) {
+          return; // Límite por plan
         }
         const id = income.id || Date.now().toString();
         const newIncome = { ...income, id };
@@ -338,6 +370,9 @@ export const useAppStore = create<AppState>()(
       groups: INITIAL_GROUPS,
       setGroups: (groups) => set({ groups }),
       addGroup: (group: Group) => {
+        const { groups, currentPlan } = get();
+        const { PLAN_LIMITS } = require('../utils/planLimits');
+        if (groups.length >= PLAN_LIMITS[currentPlan].maxGroups) return;
         console.log("🏪 Store: Adding group", group.name);
         const id = group.id || Date.now().toString();
         const newGroup = { ...group, id };
@@ -379,10 +414,21 @@ export const useAppStore = create<AppState>()(
       user: null,
       isAuthenticated: false,
       setUser: (user) => set({ user, isAuthenticated: !!user }),
-      logout: () => {
+      logout: async () => {
+        // Cleanup notifications before signing out
+        const { user } = useAppStore.getState();
+        if (user?.uid) {
+          await NotificationService.unregisterPushToken(user.uid);
+        }
+        await NotificationService.cancelAllNotifications();
+
         auth.signOut().catch(() => {});
+        
         // Explicitly clear persistent storage to avoid re-hydration issues entirely
+        // We clear both possible keys to be 100% sure
+        AsyncStorage.removeItem('scope-storage').catch(() => {});
         AsyncStorage.removeItem('scope-app-storage').catch(() => {});
+        
         // Also tell the persistence middleware to clear its internal state if possible
         useAppStore.persist?.clearStorage();
         
@@ -396,6 +442,7 @@ export const useAppStore = create<AppState>()(
           email: '', // Add email to reset
           currentPlan: 'Gratis',
           guideStep: null,
+          hasSeenTutorial: false,
           incomes: [],
           cards: [],
           commitments: [],
@@ -418,6 +465,7 @@ export const useAppStore = create<AppState>()(
             if (data.firstName) set({ firstName: data.firstName });
             if (data.lastName) set({ lastName: data.lastName });
             if (data.notificationPreferences) set({ notificationPreferences: data.notificationPreferences });
+            if (data.hasSeenTutorial !== undefined) set({ hasSeenTutorial: data.hasSeenTutorial });
             const onboardingFlag = data.isOnboardingComplete ?? data.onboarding?.completed;
             if (onboardingFlag !== undefined) {
               // Only auto-sync completion status if we're not currently showing the welcome overlay
@@ -426,14 +474,8 @@ export const useAppStore = create<AppState>()(
                 set({ isOnboardingCompleted: onboardingFlag });
               }
             } else {
-              // If field is missing, check if user has data to infer completion
-              // But ONLY if we don't already think onboarding is complete locally
-              if (!get().isOnboardingCompleted && !get().isWelcomeOverlayVisible && data.incomes?.length > 0) {
-                console.log('DEBUG: Inferring onboarding complete from incomes');
-                set({ isOnboardingCompleted: true });
-              }
-              // CRITICAL: We NO LONGER set isOnboardingCompleted to false here if it's missing.
-              // This prevents flickering if the document is briefly incomplete or from an old version.
+              // Si el campo de onboarding falta en Firestore, NO inferimos completitud
+              // a partir de incomes.length > 0 porque puede brincarse el proceso incorrectamente.
             }
             if (data.plan) {
               const planMap: any = { 'free': 'Gratis', 'pro': 'Pro', 'elite': 'Elite' };
